@@ -27,7 +27,10 @@ public struct OLENativeStream {
         self.nativeDataSize = try dataStream.read(endianess: .littleEndian)
         
         /// NativeData (variable): This MUST be set to an array of bytes that contains the native data.
-        self.nativeData = try dataStream.readBytes(count: Int(self.nativeDataSize))
+        guard let byteCount = Int(exactly: self.nativeDataSize) else {
+            throw OleError.corrupted
+        }
+        self.nativeData = try dataStream.readBytes(count: byteCount)
         
         guard dataStream.position - startPosition == count else {
             throw OleError.corrupted

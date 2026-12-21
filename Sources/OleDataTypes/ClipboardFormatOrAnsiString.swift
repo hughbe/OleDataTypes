@@ -14,7 +14,7 @@ public struct ClipboardFormatOrAnsiString {
     public let markerOrLength: UInt32
     public let formatOrAnsiString: FormatOrAnsiString
     
-    public init(dataStream: inout DataStream) throws {
+    public init(dataStream: inout DataStream, codePage: UInt32 = 1252) throws {
         /// MarkerOrLength (4 bytes): If this is set to 0x00000000, the FormatOrAnsiString field MUST NOT be present. If this field is set to
         /// 0xFFFFFFFF or 0xFFFFFFFE, the FormatOrAnsiString field MUST be 4 bytes in size and MUST contain a standard clipboard format
         /// identifier (section 2.1.1). If this set to a value other than 0x00000000, the FormatOrAnsiString field MUST be set to a
@@ -33,12 +33,11 @@ public struct ClipboardFormatOrAnsiString {
         case 0xFFFFFFFE, 0xFFFFFFFF:
             self.formatOrAnsiString = .standard(try dataStream.read(endianess: .littleEndian))
         default:
-            self.formatOrAnsiString = .registered(try dataStream.readString(count: Int(self.markerOrLength) - 1, encoding: .ascii)!)
-            
-            // Skip null terminator
-            guard try dataStream.read() as UInt8 == 0x00 else {
+            let value = try readNullTerminatedAnsiString(dataStream: &dataStream, codePage: codePage)
+            guard value.unicodeScalars.count == Int(self.markerOrLength - 1) else {
                 throw OleError.corrupted
             }
+            self.formatOrAnsiString = .registered(value)
         }
     }
     

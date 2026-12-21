@@ -16,9 +16,9 @@ public enum GenericPresentationObject {
     case standard(_: StandardClipboardFormatPresentationObject)
     case registered(_: RegisteredClipboardFormatPresentationObject)
     
-    public init(dataStream: inout DataStream) throws {
+    public init(dataStream: inout DataStream, codePage: UInt32 = 1252) throws {
         let position = dataStream.position
-        let header = try ClipboardFormatHeader(dataStream: &dataStream)
+        let header = try ClipboardFormatHeader(dataStream: &dataStream, codePage: codePage)
         guard let className = header.header.className,
               className.string != "METAFILEPICT" &&
                 className.string != "BITMAP" &&
@@ -28,9 +28,9 @@ public enum GenericPresentationObject {
         dataStream.position = position
         
         if header.clipboardFormat == 0x00000000 {
-            self = .standard(try StandardClipboardFormatPresentationObject(dataStream: &dataStream))
+            self = .registered(try RegisteredClipboardFormatPresentationObject(dataStream: &dataStream, codePage: codePage))
         } else {
-            self = .registered(try RegisteredClipboardFormatPresentationObject(dataStream: &dataStream))
+            self = .standard(try StandardClipboardFormatPresentationObject(dataStream: &dataStream, codePage: codePage))
         }
     }
 }

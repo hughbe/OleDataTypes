@@ -22,10 +22,10 @@ public struct TOCENTRY {
     public let reserved2: UInt32
     public let targetDevice: DVTARGETDEVICE?
     
-    public init(dataStream: inout DataStream) throws {
+    public init(dataStream: inout DataStream, codePage: UInt32 = 1252) throws {
         /// AnsiClipboardFormat (variable): This MUST be a ClipboardFormatOrAnsiString structure (section 2.3.1) containing the Clipboard
         /// Format of the presentation data.
-        self.ansiClipboardFormat = try ClipboardFormatOrAnsiString(dataStream: &dataStream)
+        self.ansiClipboardFormat = try ClipboardFormatOrAnsiString(dataStream: &dataStream, codePage: codePage)
         
         /// TargetDeviceSize (4 bytes): This MUST contain the size, in bytes, of the TargetDevice field.
         self.targetDeviceSize = try dataStream.read(endianess: .littleEndian)
@@ -59,7 +59,10 @@ public struct TOCENTRY {
         
         /// TargetDevice (variable): This field MUST contain a DVTARGETDEVICE structure (as specified in section 2.1.7).
         if self.targetDeviceSize != 0 {
-            self.targetDevice = try DVTARGETDEVICE(dataStream: &dataStream, count: Int(self.targetDeviceSize))
+            guard let byteCount = Int(exactly: self.targetDeviceSize) else {
+                throw OleError.corrupted
+            }
+            self.targetDevice = try DVTARGETDEVICE(dataStream: &dataStream, count: byteCount, codePage: codePage)
         } else {
             self.targetDevice = nil
         }

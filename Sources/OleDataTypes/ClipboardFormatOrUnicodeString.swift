@@ -33,10 +33,17 @@ public struct ClipboardFormatOrUnicodeString {
         case 0xFFFFFFFE, 0xFFFFFFFF:
             self.formatOrUnicodeString = .standard(format: try dataStream.read(endianess: .littleEndian))
         default:
-            self.formatOrUnicodeString = .registered(format: try dataStream.readString(count: Int(self.markerOrLength) - 2, encoding: .utf16LittleEndian)!)
+            guard let characterCount = Int(exactly: self.markerOrLength - 1) else {
+                throw OleError.corrupted
+            }
+            let (byteCount, overflow) = characterCount.multipliedReportingOverflow(by: 2)
+            guard !overflow else {
+                throw OleError.corrupted
+            }
+            self.formatOrUnicodeString = .registered(format: try readUTF16LEString(dataStream: &dataStream, byteCount: byteCount))
             
             // Skip null terminator
-            guard try dataStream.read() as UInt16 == 0x00 else {
+            guard try dataStream.read(endianess: .littleEndian) as UInt16 == 0x00 else {
                 throw OleError.corrupted
             }
         }

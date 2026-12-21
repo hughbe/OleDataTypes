@@ -14,28 +14,28 @@ public enum PresentationObject {
     case standardClipboardFormat(_: StandardClipboardFormatPresentationObject)
     case registeredClipboardFormat(_: RegisteredClipboardFormatPresentationObject)
     
-    public init(dataStream: inout DataStream) throws {
+    public init(dataStream: inout DataStream, codePage: UInt32 = 1252) throws {
         let position = dataStream.position
-        let header = try PresentationObjectHeader(dataStream: &dataStream)
+        let header = try PresentationObjectHeader(dataStream: &dataStream, codePage: codePage)
         dataStream.position = position
         
         switch header.className?.string {
         case "METAFILEPICT":
-            self = .metafile(try MetaFilePresentationObject(dataStream: &dataStream))
+            self = .metafile(try MetaFilePresentationObject(dataStream: &dataStream, codePage: codePage))
         case "BITMAP":
-            self = .bitmap(try BitmapPresentationObject(dataStream: &dataStream))
+            self = .bitmap(try BitmapPresentationObject(dataStream: &dataStream, codePage: codePage))
         case "DIB":
-            self = .dib(try DIBPresentationObject(dataStream: &dataStream))
+            self = .dib(try DIBPresentationObject(dataStream: &dataStream, codePage: codePage))
         default:
             let position = dataStream.position
-            let header = try ClipboardFormatHeader(dataStream: &dataStream)
+            let header = try ClipboardFormatHeader(dataStream: &dataStream, codePage: codePage)
             dataStream.position = position
             
             switch header.clipboardFormat {
             case 0x00000000:
-                self = .standardClipboardFormat(try StandardClipboardFormatPresentationObject(dataStream: &dataStream))
+                self = .registeredClipboardFormat(try RegisteredClipboardFormatPresentationObject(dataStream: &dataStream, codePage: codePage))
             default:
-                self = .registeredClipboardFormat(try RegisteredClipboardFormatPresentationObject(dataStream: &dataStream))
+                self = .standardClipboardFormat(try StandardClipboardFormatPresentationObject(dataStream: &dataStream, codePage: codePage))
             }
         }
     }

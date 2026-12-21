@@ -24,7 +24,10 @@ public struct CompObjStream {
     /// Note: this is actually unicodeProgID
     public let reserved2: LengthPrefixedUnicodeString?
     
-    public init(dataStream: inout DataStream, count: Int) throws {
+    public init(dataStream: inout DataStream, count: Int, codePage: UInt32 = 1252) throws {
+        guard count >= 36 && count <= dataStream.remainingCount else {
+            throw OleError.corrupted
+        }
         let startPosition = dataStream.position
         
         /// Header (28 bytes): This MUST be a CompObjHeader structure (section 2.3.7).
@@ -32,13 +35,17 @@ public struct CompObjStream {
         
         /// AnsiUserType (variable): This MUST be a LengthPrefixedAnsiString structure (section 2.1.4) that contains a display name of the linked
         /// object or embedded object.
-        self.ansiUserType = try LengthPrefixedAnsiString(dataStream: &dataStream)
+        self.ansiUserType = try LengthPrefixedAnsiString(dataStream: &dataStream, codePage: codePage)
         
         /// AnsiClipboardFormat (variable): This MUST be a ClipboardFormatOrAnsiString structure (section 2.3.1) that contains the Clipboard
         /// Format of the linked object or embedded object. If the MarkerOrLength field of the ClipboardFormatOrAnsiString structure contains a
         /// value other than 0x00000000, 0xffffffff, or 0xfffffffe, the value MUST NOT be greater than 0x00000190. Otherwise the CompObjStream
         /// structure is invalid.<24>
-        self.ansiClipboardFormat = try ClipboardFormatOrAnsiString(dataStream: &dataStream)
+        let ansiMarkerOrLength: UInt32 = try dataStream.peek(endianess: .littleEndian)
+        guard ansiMarkerOrLength == 0 || ansiMarkerOrLength >= 0xFFFFFFFE || ansiMarkerOrLength <= 0x00000190 else {
+            throw OleError.corrupted
+        }
+        self.ansiClipboardFormat = try ClipboardFormatOrAnsiString(dataStream: &dataStream, codePage: codePage)
         
         // Subsequent fields may not be present in early versions of OLE.
         // See https://github.com/PubDom/Windows-Server-2003/tree/master/com/ole32/ole232/base/privstm.cpp
@@ -64,10 +71,11 @@ public struct CompObjStream {
             self.unicodeUserType = nil
             self.unicodeClipboardFormat = nil
             self.reserved2 = nil
+            try dataStream.seek(to: startPosition + count)
             return
         }
         
-        self.reserved1 = try LengthPrefixedAnsiString(dataStream: &dataStream)
+        self.reserved1 = try LengthPrefixedAnsiString(dataStream: &dataStream, codePage: codePage)
         
         /// UnicodeMarker (variable): If this field is present and is NOT set to 0x71B239F4, the remaining fields of the structure MUST be ignored on
         /// processing.
@@ -76,6 +84,7 @@ public struct CompObjStream {
             self.unicodeUserType = nil
             self.unicodeClipboardFormat = nil
             self.reserved2 = nil
+            try dataStream.seek(to: startPosition + count)
             return
         }
         
@@ -87,10 +96,17 @@ public struct CompObjStream {
         /// Clipboard Format of the linked object or embedded object. If the MarkerOrLength field of the ClipboardFormatOrUnicodeString structure
         /// contains a value other than 0x00000000, 0xffffffff, or 0xfffffffe, the value MUST NOT be more than 0x00000190.
         /// Otherwise, the CompObjStream structure is invalid. <25>
+        let unicodeMarkerOrLength: UInt32 = try dataStream.peek(endianess: .littleEndian)
+        guard unicodeMarkerOrLength == 0 || unicodeMarkerOrLength >= 0xFFFFFFFE || unicodeMarkerOrLength <= 0x00000190 else {
+            throw OleError.corrupted
+        }
         self.unicodeClipboardFormat = try ClipboardFormatOrUnicodeString(dataStream: &dataStream)
         
         /// Reserved2 (variable): This MUST be a LengthPrefixedUnicodeString (section 2.1.5). The String field of the LengthPrefixedUnicodeString
         /// can contain any arbitrary value and MUST be ignored on processing.
         self.reserved2 = try LengthPrefixedUnicodeString(dataStream: &dataStream)
+        guard dataStream.position - startPosition == count else {
+            throw OleError.corrupted
+        }
     }
 }

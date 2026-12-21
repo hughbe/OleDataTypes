@@ -23,7 +23,10 @@ public struct LengthPrefixedUnicodeString {
         
         /// String (variable): (Optional.) This MUST be a Unicode string.
         if self.length > 0 {
-            self.string = try dataStream.readString(count: Int(self.length) - 2, encoding: .utf16LittleEndian)!
+            guard let byteCount = Int(exactly: self.length - 2) else {
+                throw OleError.corrupted
+            }
+            self.string = try readUTF16LEString(dataStream: &dataStream, byteCount: byteCount)
             
             // Skip null terminator
             guard try dataStream.read(endianess: .littleEndian) as UInt16 == 0x0000 else {
