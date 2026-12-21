@@ -203,7 +203,10 @@ final class SpecificationTests: XCTestCase {
     }
 
     private func registeredClipboardPresentation() -> [UInt8] {
-        return presentationHeader(className: "Other") + le(UInt32(0)) + le(UInt32(5)) + le(UInt32(1)) + [0] + le(UInt32(0))
+        var bytes = presentationHeader(className: "Other") + le(UInt32(0)) + le(UInt32(5))
+        bytes += le(UInt32(1)) + [0]
+        bytes += le(UInt32(0))
+        return bytes
     }
 
     private func assertCorrupted<T>(_ expression: @autoclosure () throws -> T, file: StaticString = #filePath, line: UInt = #line) {
