@@ -14,7 +14,7 @@ public struct PresentationObjectHeader {
     public let formatID: FormatID
     public let className: LengthPrefixedAnsiString?
     
-    public init(dataStream: inout DataStream) throws {
+    public init(dataStream: inout DataStream, codePage: UInt32 = 1252) throws {
         /// OLEVersion (4 bytes): This can be set to any arbitrary value and MUST be ignored on processing.
         self.oleVersion = try dataStream.read(endianess: .littleEndian)
         
@@ -31,7 +31,7 @@ public struct PresentationObjectHeader {
         /// structure that follows the PresentationObjectHeader.
         /// There are two types of presentation objects. These are specified in sections 2.2.2 and 2.2.3.
         if self.formatID == .classNamePresent {
-            self.className = try LengthPrefixedAnsiString(dataStream: &dataStream)
+            self.className = try LengthPrefixedAnsiString(dataStream: &dataStream, codePage: codePage)
         } else {
             self.className = nil
         }

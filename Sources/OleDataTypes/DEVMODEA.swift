@@ -46,12 +46,14 @@ public struct DEVMODEA {
     public let reserved7: UInt32
     public let reserved8: UInt32
 
-    public init(dataStream: inout DataStream) throws {
+    public init(dataStream: inout DataStream, codePage: UInt32 = 1252) throws {
         /// dmDeviceName (32 bytes): This field is a 32-element array of 8-bit ANSI characters.
-        self.dmDeviceName = try dataStream.readString(count: 32, encoding: .ascii)!.trimmingCharacters(in: ["\0"])
+        let deviceName = try dataStream.readBytes(count: 32)
+        self.dmDeviceName = try decodeAnsiString(bytes: deviceName.prefix(deviceName.firstIndex(of: 0) ?? deviceName.count), codePage: codePage)
 
         /// dmFormName (32 bytes): This field is a 32-element array of 8-bit ANSI characters.
-        self.dmFormName = try dataStream.readString(count: 32, encoding: .ascii)!.trimmingCharacters(in: ["\0"])
+        let formName = try dataStream.readBytes(count: 32)
+        self.dmFormName = try decodeAnsiString(bytes: formName.prefix(formName.firstIndex(of: 0) ?? formName.count), codePage: codePage)
 
         /// dmSpecVersion (2 bytes): The version of initialization data specification on which the DEVMODE structure is based.
         self.dmSpecVersion = try dataStream.read(endianess: .littleEndian)
@@ -69,114 +71,73 @@ public struct DEVMODEA {
         /// dmFields (4 bytes): A bitfield that specifies the fields of the DEVMODE structure that have been initialized. If a bit is set, the
         /// corresponding field MUST be initialized and MUST be processed on receipt. If a bit is not set, the value of the corresponding
         /// field SHOULD be set to zero and MUST be ignored on receipt.
-        self.dmFields = Fields(rawValue: try dataStream.read(endianess: .littleEndian))
+        let fields = Fields(rawValue: try dataStream.read(endianess: .littleEndian))
+        self.dmFields = fields
+
+        func readWord(if flag: Fields) throws -> UInt16? {
+            let value: UInt16 = try dataStream.read(endianess: .littleEndian)
+            return fields.contains(flag) ? value : nil
+        }
+
+        func readLong(if flag: Fields) throws -> UInt32? {
+            let value: UInt32 = try dataStream.read(endianess: .littleEndian)
+            return fields.contains(flag) ? value : nil
+        }
 
         /// dmOrientation (2 bytes): For printers, the orientation for output. If the DM_ORIENTATION bit is set in dmFields, this value
         /// MUST be specified.
-        if self.dmFields.contains(.orientation) {
-            self.dmOrientation = try dataStream.read(endianess: .littleEndian)
-        } else {
-            self.dmOrientation = nil
-        }
+        self.dmOrientation = try readWord(if: .orientation)
 
         /// dmPaperSize (2 bytes): For printers, the size of the output media. If the DM_PAPERSIZE bit is set in dmFields, this value MUST
         /// be specified. The value of this field SHOULD be one of the following, or it MAY be a device-specific value that is greater than or
         /// equal to 0x0100.
-        if self.dmFields.contains(.paperSize) {
-            self.dmPaperSize = try dataStream.read(endianess: .littleEndian)
-        } else {
-            self.dmPaperSize = nil
-        }
+        self.dmPaperSize = try readWord(if: .paperSize)
 
         /// dmPaperLength (2 bytes): If the DM_PAPERLENGTH bit is set in the dmFields field, the value of this field specifies the length of
         /// the paper, in tenths of a millimeter, to use in the printer for which the job is destined.
-        if self.dmFields.contains(.paperLength) {
-            self.dmPaperLength = try dataStream.read(endianess: .littleEndian)
-        } else {
-            self.dmPaperLength = nil
-        }
+        self.dmPaperLength = try readWord(if: .paperLength)
 
         /// dmPaperWidth (2 bytes): If the DM_PAPERWIDTH bit is set in the dmFields field, the value of this field specifies the width of the
         /// paper, in tenths of a millimeter, to use in the printer for which the job is destined.
-        if self.dmFields.contains(.paperWidth) {
-            self.dmPaperWidth = try dataStream.read(endianess: .littleEndian)
-        } else {
-            self.dmPaperWidth = nil
-        }
+        self.dmPaperWidth = try readWord(if: .paperWidth)
 
         /// dmScale (2 bytes): If the DM_SCALE bit is set in the dmFields field, the value of this field specifies the percentage factor by which
         /// the printed output is to be scaled.
-        if self.dmFields.contains(.scale) {
-            self.dmScale = try dataStream.read(endianess: .littleEndian)
-        } else {
-            self.dmScale = nil
-        }
+        self.dmScale = try readWord(if: .scale)
 
         /// dmCopies (2 bytes): If the DM_COPIES bit is set in the dmFields field, the value of this field specifies the number of copies to be
         /// printed, if the device supports multiple-page copies.
-        if self.dmFields.contains(.copies) {
-            self.dmCopies = try dataStream.read(endianess: .littleEndian)
-        } else {
-            self.dmCopies = nil
-        }
+        self.dmCopies = try readWord(if: .copies)
 
         /// dmDefaultSource (2 bytes): If the DM_DEFAULTSOURCE bit is set in the dmFields field, the value of this field specifies the paper
         /// source.
-        if self.dmFields.contains(.defaultSource) {
-            self.dmDefaultSource = try dataStream.read(endianess: .littleEndian)
-        } else {
-            self.dmDefaultSource = nil
-        }
+        self.dmDefaultSource = try readWord(if: .defaultSource)
 
         /// dmPrintQuality (2 bytes): If the DM_PRINTQUALITY bit is set in the dmFields field, the value of this field specifies the printer
         /// resolution. The value of this field MUST be either a positive value that specifies a device-dependent resolution in dots per inch (DPI)
         /// or one of the following four predefined device-independent values that are mapped to a device-specific resolution in an
         /// implementation-specific manner.
-        if self.dmFields.contains(.printQuality) {
-            self.dmPrintQuality = try dataStream.read(endianess: .littleEndian)
-        } else {
-            self.dmPrintQuality = nil
-        }
+        self.dmPrintQuality = try readWord(if: .printQuality)
 
         /// dmColor (2 bytes): If the DM_COLOR bit is set in the dmFields field, the value of this field specifies the color mode to use with color
         /// printers.
-        if self.dmFields.contains(.color) {
-            self.dmColor = try dataStream.read(endianess: .littleEndian)
-        } else {
-            self.dmColor = nil
-        }
+        self.dmColor = try readWord(if: .color)
 
         /// dmDuplex (2 bytes): If the DM_DUPLEX bit is set in the dmFields field, the value of this field specifies duplex or double-sided
         /// printing for printers that are capable of duplex printing.
-        if self.dmFields.contains(.duplex) {
-            self.dmDuplex = try dataStream.read(endianess: .littleEndian)
-        } else {
-            self.dmDuplex = nil
-        }
+        self.dmDuplex = try readWord(if: .duplex)
 
         /// dmYResolution (2 bytes): If the DM_YRESOLUTION bit is set in the dmFields, the value of this field specifies the y-resolution, in
         /// dots per inch, of the printer.
-        if self.dmFields.contains(.yResolution) {
-            self.dmYResolution = try dataStream.read(endianess: .littleEndian)
-        } else {
-            self.dmYResolution = nil
-        }
+        self.dmYResolution = try readWord(if: .yResolution)
 
         /// dmTTOption (2 bytes): If the DM_TTOPTION bit is set in the dmFields field, the value of this field specifies how TrueType fonts
         /// MUST be printed.
-        if self.dmFields.contains(.ttOption) {
-            self.dmTTOption = try dataStream.read(endianess: .littleEndian)
-        } else {
-            self.dmTTOption = nil
-        }
+        self.dmTTOption = try readWord(if: .ttOption)
 
         /// dmCollate (2 bytes): If the DM_COLLATE bit is set in the dmFields field, the value of this field specifies whether collation MUST be
         /// used when printing multiple copies.
-        if self.dmFields.contains(.ttOption) {
-            self.dmCollate = try dataStream.read(endianess: .littleEndian)
-        } else {
-            self.dmCollate = nil
-        }
+        self.dmCollate = try readWord(if: .collate)
 
         /// reserved0 (2 bytes): A value that SHOULD be zero and MUST be ignored on receipt.
         self.reserved0 = try dataStream.read(endianess: .littleEndian)
@@ -192,11 +153,7 @@ public struct DEVMODEA {
 
         /// dmNup (4 bytes): If the DM_NUP bit is set in the dmFields, the value of this field specifies the responsibility for performing page
         /// layout for N-Up Printing.
-        if self.dmFields.contains(.nup) {
-            self.dmNup = try dataStream.read(endianess: .littleEndian)
-        } else {
-            self.dmNup = nil
-        }
+        self.dmNup = try readLong(if: .nup)
 
         /// reserved4 (4 bytes): A value that SHOULD be zero and MUST be ignored on receipt.
         self.reserved4 = try dataStream.read(endianess: .littleEndian)
@@ -204,36 +161,20 @@ public struct DEVMODEA {
         /// dmICMMethod (4 bytes): If the DM_ICMMETHOD bit is set in the dmFields field, the value of this field specifies how Image Color
         /// Management (ICM) is handled. For a non-ICM application, this field determines if ICM is enabled or disabled. For ICM applications,
         /// the system examines this field to determine how to handle ICM support. For values see [MS-RPRN]section 2.2.2.1.
-        if self.dmFields.contains(.icmMethod) {
-            self.dmICMMethod = try dataStream.read(endianess: .littleEndian)
-        } else {
-            self.dmICMMethod = nil
-        }
+        self.dmICMMethod = try readLong(if: .icmMethod)
 
         /// dmICMIntent (4 bytes): If the DM_ICMINTENT bit is set in the dmFields field, the value of this field specifies which color matching
         /// method, or intent, MUST be used by default. This field is primarily for non-ICM applications. ICM applications can establish intents
         /// by using the ICM functions. For values see [MS-RPRN]section 2.2.2.1.
-        if self.dmFields.contains(.icmIntent) {
-            self.dmICMIntent = try dataStream.read(endianess: .littleEndian)
-        } else {
-            self.dmICMIntent = nil
-        }
+        self.dmICMIntent = try readLong(if: .icmIntent)
 
         /// dmMediaType (4 bytes): If the DM_MEDIATYPE bit is set in the dmFields field, the value of this field specifies the type of media
         /// to print on. For values see [MS-RPRN]section 2.2.2.1.
-        if self.dmFields.contains(.mediaType) {
-            self.dmMediaType = try dataStream.read(endianess: .littleEndian)
-        } else {
-            self.dmMediaType = nil
-        }
+        self.dmMediaType = try readLong(if: .mediaType)
 
         /// dmDitherType (4 bytes): If the DM_DITHERTYPE bit is set in the dmFields field, the value of this field specifies how dithering is to
         /// be done. For values see [MS-RPRN]section 2.2.2.1.
-        if self.dmFields.contains(.ditherType) {
-            self.dmDitherType = try dataStream.read(endianess: .littleEndian)
-        } else {
-            self.dmDitherType = nil
-        }
+        self.dmDitherType = try readLong(if: .ditherType)
 
         /// reserved5 (4 bytes): A value that SHOULD be zero and MUST be ignored on receipt.
         self.reserved5 = try dataStream.read(endianess: .littleEndian)

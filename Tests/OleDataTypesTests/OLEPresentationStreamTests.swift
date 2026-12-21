@@ -59,8 +59,4 @@ final class OLEPresentationStreamTests: XCTestCase {
             XCTAssertEqual(0, dataStream.remainingCount)
         }
     }
-
-    static var allTests = [
-        ("testExample", testExample),
-    ]
 }

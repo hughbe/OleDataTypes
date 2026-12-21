@@ -31,7 +31,7 @@ public struct OLEPresentationStream {
     public let tocCount: UInt32
     public let tocEntry: [TOCENTRY]
     
-    public init(dataStream: inout DataStream) throws {
+    public init(dataStream: inout DataStream, codePage: UInt32 = 1252) throws {
         /// AnsiClipboardFormat (variable): This MUST be a ClipboardFormatOrAnsiString structure (section 2.3.1) that contains the
         /// Clipboard Format of the presentation data. If the MarkerOrLength field of the ClipboardFormatOrAnsiString structure contains
         /// 0x0000000, the OLEPresentationStream structure is invalid.<15>
@@ -39,12 +39,14 @@ public struct OLEPresentationStream {
         /// 0x00000201. Otherwise, the OLEPresentationStream structure is invalid.<16>
         /// If the FormatOrAnsiString field of the ClipboardFormatOrAnsiString structure contains the value CF_BITMAP (section 1.3.5.1),
         /// the OLEPresentationStream structure is invalid.<17>
-        self.ansiClipboardFormat = try ClipboardFormatOrAnsiString(dataStream: &dataStream)
+        let markerOrLength: UInt32 = try dataStream.peek(endianess: .littleEndian)
+        guard markerOrLength == 0 || markerOrLength >= 0xFFFFFFFE || markerOrLength <= 0x00000201 else {
+            throw OleError.corrupted
+        }
+        self.ansiClipboardFormat = try ClipboardFormatOrAnsiString(dataStream: &dataStream, codePage: codePage)
         switch self.ansiClipboardFormat.formatOrAnsiString {
-        case .registered(format: let registeredFormat):
-            guard registeredFormat.count <= 0x00000201 else {
-                throw OleError.corrupted
-            }
+        case .registered:
+            break
         case .standard(format: let standardFormat):
             guard standardFormat != CF_BITMAP else {
                 throw OleError.corrupted
@@ -66,7 +68,10 @@ public struct OLEPresentationStream {
         
         /// TargetDevice (variable): This field MUST contain a DVTARGETDEVICE structure (as specified in section 2.1.7).
         if self.targetDeviceSize >= 0x0000005 {
-            self.targetDevice = try DVTARGETDEVICE(dataStream: &dataStream, count: Int(self.targetDeviceSize) - 4)
+            guard let byteCount = Int(exactly: self.targetDeviceSize - 4) else {
+                throw OleError.corrupted
+            }
+            self.targetDevice = try DVTARGETDEVICE(dataStream: &dataStream, count: byteCount, codePage: codePage)
         } else {
             self.targetDevice = nil
         }
@@ -121,7 +126,10 @@ public struct OLEPresentationStream {
         /// an Enhanced metafile as specified in [MS-WMF] section 1.3.1.
         /// If the FormatOrAnsiString field of AnsiClipboardFormat contains the name of a registered clipboard format (section 2.1.1), the
         /// format of the Data field is specified by the application or the higher level protocol.
-        self.data = try dataStream.readBytes(count: Int(self.size))
+        guard let dataByteCount = Int(exactly: self.size) else {
+            throw OleError.corrupted
+        }
+        self.data = try dataStream.readBytes(count: dataByteCount)
         
         /// Reserved2 (18 bytes): This field MUST be present if the FormatOrAnsiString field of AnsiClipboardFormat contains
         /// CF_METAFILEPICT (section 2.1.1). Otherwise, this field MUST NOT be present. This field can contain any arbitrary value and MUST
@@ -149,9 +157,12 @@ public struct OLEPresentationStream {
         /// specified in the TocCount field. The first octet of an array element MUST immediately follow the last octet of the previous element
         /// without any alignment gaps.
         var tocEntry: [TOCENTRY] = []
-        tocEntry.reserveCapacity(Int(self.tocCount))
+        guard let entryCount = Int(exactly: self.tocCount), entryCount <= dataStream.remainingCount / 36 else {
+            throw OleError.corrupted
+        }
+        tocEntry.reserveCapacity(entryCount)
         for _ in 0..<self.tocCount {
-            tocEntry.append(try TOCENTRY(dataStream: &dataStream))
+            tocEntry.append(try TOCENTRY(dataStream: &dataStream, codePage: codePage))
         }
         
         self.tocEntry = tocEntry

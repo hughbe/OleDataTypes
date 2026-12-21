@@ -33,6 +33,9 @@ public struct OLEStream {
     public let remoteUpdateTime: FILETIME?
     
     public init(dataStream: inout DataStream, count: Int) throws {
+        guard count >= 20 && count <= dataStream.remainingCount else {
+            throw OleError.corrupted
+        }
         let startPosition = dataStream.position
         
         /// Version (4 bytes): This MUST be set to 0x02000001. Otherwise, the OLEStream structure is invalid.<9>
@@ -47,6 +50,9 @@ public struct OLEStream {
         /// for an embedded object and the CLSID field of the Compound File Directory Entry ([MS-CFB] section 2.6.1) of the OLE Compound File
         /// Storage object ([MS-CFB] section 1.3) MUST be set to the object class GUID of the creating application.
         self.flags = Flags(rawValue: try dataStream.read(endianess: .littleEndian))
+        guard self.flags.rawValue & ~0x00001001 == 0 else {
+            throw OleError.corrupted
+        }
         
         /// LinkUpdateOption (4 bytes): This field contains an implementation-specific hint supplied by the application or by a higher-level protocol
         /// that creates the data structure. The hint MAY be ignored on processing of this data structure.<11>
@@ -65,13 +71,20 @@ public struct OLEStream {
         /// ReservedMonikerStream (variable): This MUST be a MONIKERSTREAM structure (section 2.3.3.1) that can contain any arbitrary value
         /// and MUST be ignored on processing.
         if self.reservedMonikerStreamSize != 0x00000000 {
-            self.reservedMonikerStream = try MONIKERSTREAM(dataStream: &dataStream, count: Int(self.reservedMonikerStreamSize) - 4)
+            guard self.reservedMonikerStreamSize >= 20,
+                  let byteCount = Int(exactly: self.reservedMonikerStreamSize - 4) else {
+                throw OleError.corrupted
+            }
+            self.reservedMonikerStream = try MONIKERSTREAM(dataStream: &dataStream, count: byteCount)
         } else {
             self.reservedMonikerStream = nil
         }
         
         /// Note The fields that follow MUST NOT be present if the OLEStream structure is for an embedded object.
         if dataStream.position - startPosition == count {
+            guard !self.flags.contains(.linkedObject) else {
+                throw OleError.corrupted
+            }
             self.relativeSourceMonikerStreamSize = nil
             self.relativeSourceMonikerStream = nil
             self.absoluteSourceMonikerStreamSize = nil
@@ -95,7 +108,11 @@ public struct OLEStream {
         /// RelativeSourceMonikerStream (variable): This MUST be a MONIKERSTREAM structure (section 2.3.3.1) that specifies the relative path
         /// to the linked object.
         if self.relativeSourceMonikerStreamSize != 0x00000000 {
-            self.relativeSourceMonikerStream = try MONIKERSTREAM(dataStream: &dataStream, count: Int(self.relativeSourceMonikerStreamSize!) - 4)
+            guard let streamSize = self.relativeSourceMonikerStreamSize, streamSize >= 20,
+                  let byteCount = Int(exactly: streamSize - 4) else {
+                throw OleError.corrupted
+            }
+            self.relativeSourceMonikerStream = try MONIKERSTREAM(dataStream: &dataStream, count: byteCount)
         } else {
             self.relativeSourceMonikerStream = nil
         }
@@ -103,16 +120,19 @@ public struct OLEStream {
         /// AbsoluteSourceMonikerStreamSize (4 bytes): This MUST be set to the size, in bytes, of the AbsoluteSourceMonikerStream field plus the
         /// size of this field. This field MUST NOT contain the value 0x00000000.
         self.absoluteSourceMonikerStreamSize = try dataStream.read(endianess: .littleEndian)
+        guard self.absoluteSourceMonikerStreamSize != 0 else {
+            throw OleError.corrupted
+        }
         
         /// AbsoluteSourceMonikerStream (variable): This MUST be a MONIKERSTREAM structure (section 2.3.3.1) that specifies the full path to
         /// the linked object. If the RelativeSourceMonikerStream field is present, it MUST be used by the container application instead of the
         /// AbsoluteSourceMonikerStream. If the RelativeSourceMonikerStream field is not present, the AbsoluteSourceMonikerStream MUST be
         /// used by the container application.
-        if self.absoluteSourceMonikerStreamSize != 0x00000000 {
-            self.absoluteSourceMonikerStream = try MONIKERSTREAM(dataStream: &dataStream, count: Int(self.absoluteSourceMonikerStreamSize!) - 4)
-        } else {
-            self.absoluteSourceMonikerStream = nil
+        guard let absoluteStreamSize = self.absoluteSourceMonikerStreamSize, absoluteStreamSize >= 20,
+              let absoluteByteCount = Int(exactly: absoluteStreamSize - 4) else {
+            throw OleError.corrupted
         }
+        self.absoluteSourceMonikerStream = try MONIKERSTREAM(dataStream: &dataStream, count: absoluteByteCount)
         
         /// ClsidIndicator (4 bytes): This MUST be the LONG (as specified in section 2.2.27 of [MS-DTYP]) value -1. Otherwise the OLEStream
         /// structure is invalid.<13>

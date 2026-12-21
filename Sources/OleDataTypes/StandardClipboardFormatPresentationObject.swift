@@ -15,10 +15,10 @@ public struct StandardClipboardFormatPresentationObject {
     public let presentationDataSize: UInt32
     public let presentationData: [UInt8]
     
-    public init(dataStream: inout DataStream) throws {
+    public init(dataStream: inout DataStream, codePage: UInt32 = 1252) throws {
         /// Header (variable): This MUST be a ClipboardFormatHeader (see section 2.2.3.1). The ClipboardFormat field MUST be set to a value
         /// other than 0x00000000.
-        self.header = try ClipboardFormatHeader(dataStream: &dataStream)
+        self.header = try ClipboardFormatHeader(dataStream: &dataStream, codePage: codePage)
         guard self.header.clipboardFormat != 0x00000000 else {
             throw OleError.corrupted
         }
@@ -37,7 +37,10 @@ public struct StandardClipboardFormatPresentationObject {
         /// field MUST be present.
         /// If the Clipboard Format contains CF_ENHMETAFILE (section 2.1.1), the Data field MUST contain an enhanced metafile
         /// (as specified in [MS-EMF] section 1.3.1).
-        self.presentationData = try dataStream.readBytes(count: Int(self.presentationDataSize))
+        guard let byteCount = Int(exactly: self.presentationDataSize) else {
+            throw OleError.corrupted
+        }
+        self.presentationData = try dataStream.readBytes(count: byteCount)
         
         guard dataStream.position - startPosition == self.presentationDataSize else {
             throw OleError.corrupted

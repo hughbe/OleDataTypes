@@ -16,7 +16,7 @@ public struct ObjectHeader {
     public let topicName: LengthPrefixedAnsiString
     public let itemName: LengthPrefixedAnsiString
     
-    public init(dataStream: inout DataStream) throws {
+    public init(dataStream: inout DataStream, codePage: UInt32 = 1252) throws {
         /// OLEVersion (4 bytes): This can be set to any arbitrary value and MUST be ignored on receipt.
         self.oleVersion = try dataStream.read(endianess: .littleEndian)
         
@@ -31,7 +31,7 @@ public struct ObjectHeader {
 
         /// ClassName (variable): This MUST be a LengthPrefixedAnsiString (section 2.1.4) that contains a value identifying the creating
         /// application. The value is mapped to the creating application in an implementation-specific manner.<7>
-        self.className = try LengthPrefixedAnsiString(dataStream: &dataStream)
+        self.className = try LengthPrefixedAnsiString(dataStream: &dataStream, codePage: codePage)
         
         /// TopicName (variable): This MUST be a LengthPrefixedAnsiString (section 2.1.4).
         /// If the ObjectHeader structure is contained by an EmbeddedObject structure (see section 2.2.5), the TopicName field SHOULD
@@ -39,7 +39,7 @@ public struct ObjectHeader {
         /// If the ObjectHeader structure is contained by a LinkedObject structure (see section 2.2.6), the TopicName field MUST contain the
         /// absolute path name of the linked file. The path name either MUST start with a drive letter or MUST be in the Universal Naming
         /// Convention (UNC) format.
-        self.topicName = try LengthPrefixedAnsiString(dataStream: &dataStream)
+        self.topicName = try LengthPrefixedAnsiString(dataStream: &dataStream, codePage: codePage)
         
         /// ItemName (variable): This MUST be a LengthPrefixedAnsiString (section 2.1.4).
         /// If the ObjectHeader structure is contained by an EmbeddedObject structure (see section 2.2.5), the ItemName field SHOULD
@@ -48,7 +48,7 @@ public struct ObjectHeader {
         /// string that is used by the application or higher-level protocol to identify the item within the file to which is being linked. The format
         /// and meaning of the ItemName string is specific to the creating application and MUST be treated by other parties as an opaque
         /// string when processing this data structure. An example of such an item is an individual cell within a spreadsheet application.
-        self.itemName = try LengthPrefixedAnsiString(dataStream: &dataStream)
+        self.itemName = try LengthPrefixedAnsiString(dataStream: &dataStream, codePage: codePage)
     }
     
     /// FormatID (4 bytes): This MUST be set to 0x00000001 or 0x00000002. Otherwise, the ObjectHeader structure is invalid.<6>

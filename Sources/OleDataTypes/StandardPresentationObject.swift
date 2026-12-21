@@ -15,11 +15,11 @@ public struct StandardPresentationObject {
     public let width: UInt32
     public let height: UInt32
     
-    public init(dataStream: inout DataStream) throws {
+    public init(dataStream: inout DataStream, codePage: UInt32 = 1252) throws {
         /// Header (variable): This MUST be a PresentationObjectHeader (section 2.2.1). The FormatID field of the Header MUST NOT be set
         /// to 0x00000000 and the ClassName field of the Header MUST be set to the case-sensitive values "METAFILEPICT", "BITMAP", or
         /// "DIB". The ClassName field identifies the type of the presentation data structure that follows the StandardPresentationObject.
-        self.header = try PresentationObjectHeader(dataStream: &dataStream)
+        self.header = try PresentationObjectHeader(dataStream: &dataStream, codePage: codePage)
         guard let className = self.header.className,
               className.string == "METAFILEPICT" ||
                 className.string == "BITMAP" ||

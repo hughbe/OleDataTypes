@@ -19,10 +19,10 @@ public struct MetaFilePresentationObject {
     public let reserved4: UInt16
     public let presentationData: [UInt8]?
     
-    public init(dataStream: inout DataStream) throws {
+    public init(dataStream: inout DataStream, codePage: UInt32 = 1252) throws {
         /// Header (variable): This MUST be a StandardPresentationObject (section 2.2.2). The ClassName field of the contained
         /// PresentationObjectHeader (section 2.2.1) MUST be set to the case-sensitive value "METAFILEPICT".
-        self.header = try StandardPresentationObject(dataStream: &dataStream)
+        self.header = try StandardPresentationObject(dataStream: &dataStream, codePage: codePage)
         guard let className = self.header.header.className, className.string == "METAFILEPICT" else {
             throw OleError.corrupted
         }
@@ -48,7 +48,10 @@ public struct MetaFilePresentationObject {
         
         /// PresentationData (variable): This MUST be an array of bytes that contain a metafile (as specified in [MS-WMF] section 1.3.1).
         if self.presentationDataSize != 8 {
-            self.presentationData = try dataStream.readBytes(count: Int(self.presentationDataSize) - 8)
+            guard let byteCount = Int(exactly: self.presentationDataSize - 8) else {
+                throw OleError.corrupted
+            }
+            self.presentationData = try dataStream.readBytes(count: byteCount)
         } else {
             self.presentationData = nil
         }

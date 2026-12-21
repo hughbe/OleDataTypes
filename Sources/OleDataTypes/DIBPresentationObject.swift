@@ -16,11 +16,11 @@ public struct DIBPresentationObject {
     public let presentationDataSize: UInt32
     public let dib: DeviceIndependentBitmap?
     
-    public init(dataStream: inout DataStream) throws {
+    public init(dataStream: inout DataStream, codePage: UInt32 = 1252) throws {
         /// Header (variable): This MUST be a StandardPresentationObject (section 2.2.2). The ClassName field of the contained
-        /// PresentationObjectHeader (section 2.2.1) MUST be set to the case-sensitive value "METAFILEPICT".
-        self.header = try StandardPresentationObject(dataStream: &dataStream)
-        guard let className = self.header.header.className, className.string == "METAFILEPICT" else {
+        /// PresentationObjectHeader (section 2.2.1) MUST be set to the case-sensitive value "DIB".
+        self.header = try StandardPresentationObject(dataStream: &dataStream, codePage: codePage)
+        guard let className = self.header.header.className, className.string == "DIB" else {
             throw OleError.corrupted
         }
         
@@ -30,7 +30,14 @@ public struct DIBPresentationObject {
 
         /// DIB (variable): This MUST be a DeviceIndependentBitmap Object structure as specified in [MSWMF] section 2.2.2.9.
         if self.presentationDataSize != 0 {
-            self.dib = try DeviceIndependentBitmap(dataStream: &dataStream)
+            guard let byteCount = Int(exactly: self.presentationDataSize) else {
+                throw OleError.corrupted
+            }
+            var dibStream = try dataStream.readDataStream(count: byteCount)
+            self.dib = try DeviceIndependentBitmap(dataStream: &dibStream)
+            guard dibStream.remainingCount == 0 else {
+                throw OleError.corrupted
+            }
         } else {
             self.dib = nil
         }
