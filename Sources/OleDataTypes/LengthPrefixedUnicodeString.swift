@@ -9,7 +9,7 @@ import DataStream
 
 /// [MS-OLEDS] 2.1.5 LengthPrefixedUnicodeString
 /// This structure specifies a Unicode string.
-public struct LengthPrefixedUnicodeString {
+public struct LengthPrefixedUnicodeString: Hashable, Sendable {
     public let length: UInt32
     public let string: String
     

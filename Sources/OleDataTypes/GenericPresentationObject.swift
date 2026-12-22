@@ -12,25 +12,23 @@ import DataStream
 /// The ClassName field of the PresentationObjectHeader MUST NOT be set to "METAFILEPICT", "DIB", or "BITMAP".
 /// There are two types of GenericPresentationObject: the StandardClipboardFormatPresentationObject (section 2.2.3.2) and the
 /// RegisteredClipboardFormatPresentationObject (section 2.2.3.3).
-public enum GenericPresentationObject {
+public enum GenericPresentationObject: Hashable, Sendable {
     case standard(_: StandardClipboardFormatPresentationObject)
     case registered(_: RegisteredClipboardFormatPresentationObject)
     
     public init(dataStream: inout DataStream, codePage: UInt32 = 1252) throws {
-        let position = dataStream.position
-        let header = try ClipboardFormatHeader(dataStream: &dataStream, codePage: codePage)
-        guard let className = header.header.className,
-              className.string != "METAFILEPICT" &&
-                className.string != "BITMAP" &&
-                className.string != "DIB" else {
-            throw OleError.corrupted
-        }
-        dataStream.position = position
-        
+        let header = try PresentationObjectHeader(dataStream: &dataStream, codePage: codePage)
+        try self.init(header: header, dataStream: &dataStream, codePage: codePage)
+    }
+
+    /// Reads what follows a header that has already been read.
+    init(header: PresentationObjectHeader, dataStream: inout DataStream, codePage: UInt32) throws {
+        // This also checks that the class name isn't one of the standard ones.
+        let header = try ClipboardFormatHeader(header: header, dataStream: &dataStream)
         if header.clipboardFormat == 0x00000000 {
-            self = .registered(try RegisteredClipboardFormatPresentationObject(dataStream: &dataStream, codePage: codePage))
+            self = .registered(try RegisteredClipboardFormatPresentationObject(header: header, dataStream: &dataStream, codePage: codePage))
         } else {
-            self = .standard(try StandardClipboardFormatPresentationObject(dataStream: &dataStream, codePage: codePage))
+            self = .standard(try StandardClipboardFormatPresentationObject(header: header, dataStream: &dataStream))
         }
     }
 }

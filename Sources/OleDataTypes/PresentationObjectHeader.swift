@@ -9,7 +9,7 @@ import DataStream
 
 /// [MS-OLEDS] 2.2.1 PresentationObjectHeader
 /// The PresentationObjectHeader structure specifies the header for different types of presentation data structures.
-public struct PresentationObjectHeader {
+public struct PresentationObjectHeader: Hashable, Sendable {
     public let oleVersion: UInt32
     public let formatID: FormatID
     public let className: LengthPrefixedAnsiString?
@@ -41,7 +41,7 @@ public struct PresentationObjectHeader {
     /// NOT be present and this structure MUST NOT be contained by another structure. If this is a value other than 0x00000000 or
     /// 0x00000005, the PresentationObjectHeader structure is invalid.<5>
     /// Value Meaning
-    public enum FormatID: UInt32 {
+    public enum FormatID: UInt32, Sendable {
         /// 0x00000000 The ClassName field MUST NOT be present.
         case classNameNotPresent = 0x00000000
         

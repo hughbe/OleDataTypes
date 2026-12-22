@@ -6,14 +6,23 @@ func readAnsiString(dataStream: inout DataStream, byteCount: Int, codePage: UInt
     return try decodeAnsiString(bytes: bytes, codePage: codePage)
 }
 
+/// Reads an ANSI string that ends at a zero byte.
 func readNullTerminatedAnsiString(dataStream: inout DataStream, codePage: UInt32) throws -> String {
-    var bytes: [UInt8] = []
-    while true {
-        let byte: UInt8 = try dataStream.read()
-        if byte == 0 {
-            return try decodeAnsiString(bytes: bytes, codePage: codePage)
+    let count = try dataStream.peekUnsafeBytes(count: dataStream.remainingCount) { $0.firstIndex(of: 0) }
+    guard let count = count else {
+        throw OleError.corrupted
+    }
+    return try readAnsiString(dataStream: &dataStream, length: count + 1, codePage: codePage)
+}
+
+/// Reads an ANSI string of `length` bytes, the last of which is its only zero byte. The length is in bytes, not decoded characters: a
+/// character in a double-byte code page such as 932 takes up to two bytes.
+func readAnsiString(dataStream: inout DataStream, length: Int, codePage: UInt32) throws -> String {
+    return try dataStream.readUnsafeBytes(count: length) { bytes in
+        guard bytes.firstIndex(of: 0) == length - 1 else {
+            throw OleError.corrupted
         }
-        bytes.append(byte)
+        return try decodeAnsiString(bytes: bytes.prefix(length - 1), codePage: codePage)
     }
 }
 

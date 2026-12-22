@@ -10,7 +10,11 @@ import DataStream
 /// [MS-OLEDS] 2.1.6 DEVMODEA
 /// This structure is identical to the DEVMODE structure specified in [MS-RPRN] section 2.2.1.1.1, except for the dmDeviceName and
 /// dmFormName fields:
-public struct DEVMODEA {
+///
+/// The diagram in [MS-OLEDS] puts dmFormName straight after dmDeviceName. That contradicts its own text, which says that the structure is
+/// identical to DEVMODE in [MS-RPRN] 2.2.1.1.1 apart from the types of the two names. There, in wingdi.h and in the files Windows writes,
+/// dmFormName comes after dmCollate, so it is read from there.
+public struct DEVMODEA: Hashable, Sendable {
     public let dmDeviceName: String
     public let dmFormName: String
     public let dmSpecVersion: UInt16
@@ -48,12 +52,7 @@ public struct DEVMODEA {
 
     public init(dataStream: inout DataStream, codePage: UInt32 = 1252) throws {
         /// dmDeviceName (32 bytes): This field is a 32-element array of 8-bit ANSI characters.
-        let deviceName = try dataStream.readBytes(count: 32)
-        self.dmDeviceName = try decodeAnsiString(bytes: deviceName.prefix(deviceName.firstIndex(of: 0) ?? deviceName.count), codePage: codePage)
-
-        /// dmFormName (32 bytes): This field is a 32-element array of 8-bit ANSI characters.
-        let formName = try dataStream.readBytes(count: 32)
-        self.dmFormName = try decodeAnsiString(bytes: formName.prefix(formName.firstIndex(of: 0) ?? formName.count), codePage: codePage)
+        self.dmDeviceName = try readName(from: &dataStream, codePage: codePage)
 
         /// dmSpecVersion (2 bytes): The version of initialization data specification on which the DEVMODE structure is based.
         self.dmSpecVersion = try dataStream.read(endianess: .littleEndian)
@@ -74,122 +73,134 @@ public struct DEVMODEA {
         let fields = Fields(rawValue: try dataStream.read(endianess: .littleEndian))
         self.dmFields = fields
 
-        func readWord(if flag: Fields) throws -> UInt16? {
-            let value: UInt16 = try dataStream.read(endianess: .littleEndian)
-            return fields.contains(flag) ? value : nil
+        /// [MS-RPRN] 2.2.2.1 allows the structure to be truncated after dmFields: dmSize says how much of it there is. Fields past the end
+        /// are read as nil, or as zero for the reserved ones.
+        guard self.dmSize >= 44 else {
+            throw OleError.corrupted
+        }
+        var publicFields = try dataStream.readDataStream(count: Int(self.dmSize) - 44)
+
+        func read<T: FixedWidthInteger>() throws -> T? {
+            guard publicFields.remainingCount >= MemoryLayout<T>.size else {
+                return nil
+            }
+            return try publicFields.read(endianess: .littleEndian) as T
         }
 
-        func readLong(if flag: Fields) throws -> UInt32? {
-            let value: UInt32 = try dataStream.read(endianess: .littleEndian)
+        func readField<T: FixedWidthInteger>(if flag: Fields) throws -> T? {
+            let value: T? = try read()
             return fields.contains(flag) ? value : nil
         }
 
         /// dmOrientation (2 bytes): For printers, the orientation for output. If the DM_ORIENTATION bit is set in dmFields, this value
         /// MUST be specified.
-        self.dmOrientation = try readWord(if: .orientation)
+        self.dmOrientation = try readField(if: .orientation)
 
         /// dmPaperSize (2 bytes): For printers, the size of the output media. If the DM_PAPERSIZE bit is set in dmFields, this value MUST
         /// be specified. The value of this field SHOULD be one of the following, or it MAY be a device-specific value that is greater than or
         /// equal to 0x0100.
-        self.dmPaperSize = try readWord(if: .paperSize)
+        self.dmPaperSize = try readField(if: .paperSize)
 
         /// dmPaperLength (2 bytes): If the DM_PAPERLENGTH bit is set in the dmFields field, the value of this field specifies the length of
         /// the paper, in tenths of a millimeter, to use in the printer for which the job is destined.
-        self.dmPaperLength = try readWord(if: .paperLength)
+        self.dmPaperLength = try readField(if: .paperLength)
 
         /// dmPaperWidth (2 bytes): If the DM_PAPERWIDTH bit is set in the dmFields field, the value of this field specifies the width of the
         /// paper, in tenths of a millimeter, to use in the printer for which the job is destined.
-        self.dmPaperWidth = try readWord(if: .paperWidth)
+        self.dmPaperWidth = try readField(if: .paperWidth)
 
         /// dmScale (2 bytes): If the DM_SCALE bit is set in the dmFields field, the value of this field specifies the percentage factor by which
         /// the printed output is to be scaled.
-        self.dmScale = try readWord(if: .scale)
+        self.dmScale = try readField(if: .scale)
 
         /// dmCopies (2 bytes): If the DM_COPIES bit is set in the dmFields field, the value of this field specifies the number of copies to be
         /// printed, if the device supports multiple-page copies.
-        self.dmCopies = try readWord(if: .copies)
+        self.dmCopies = try readField(if: .copies)
 
         /// dmDefaultSource (2 bytes): If the DM_DEFAULTSOURCE bit is set in the dmFields field, the value of this field specifies the paper
         /// source.
-        self.dmDefaultSource = try readWord(if: .defaultSource)
+        self.dmDefaultSource = try readField(if: .defaultSource)
 
         /// dmPrintQuality (2 bytes): If the DM_PRINTQUALITY bit is set in the dmFields field, the value of this field specifies the printer
         /// resolution. The value of this field MUST be either a positive value that specifies a device-dependent resolution in dots per inch (DPI)
         /// or one of the following four predefined device-independent values that are mapped to a device-specific resolution in an
         /// implementation-specific manner.
-        self.dmPrintQuality = try readWord(if: .printQuality)
+        self.dmPrintQuality = try readField(if: .printQuality)
 
         /// dmColor (2 bytes): If the DM_COLOR bit is set in the dmFields field, the value of this field specifies the color mode to use with color
         /// printers.
-        self.dmColor = try readWord(if: .color)
+        self.dmColor = try readField(if: .color)
 
         /// dmDuplex (2 bytes): If the DM_DUPLEX bit is set in the dmFields field, the value of this field specifies duplex or double-sided
         /// printing for printers that are capable of duplex printing.
-        self.dmDuplex = try readWord(if: .duplex)
+        self.dmDuplex = try readField(if: .duplex)
 
         /// dmYResolution (2 bytes): If the DM_YRESOLUTION bit is set in the dmFields, the value of this field specifies the y-resolution, in
         /// dots per inch, of the printer.
-        self.dmYResolution = try readWord(if: .yResolution)
+        self.dmYResolution = try readField(if: .yResolution)
 
         /// dmTTOption (2 bytes): If the DM_TTOPTION bit is set in the dmFields field, the value of this field specifies how TrueType fonts
         /// MUST be printed.
-        self.dmTTOption = try readWord(if: .ttOption)
+        self.dmTTOption = try readField(if: .ttOption)
 
         /// dmCollate (2 bytes): If the DM_COLLATE bit is set in the dmFields field, the value of this field specifies whether collation MUST be
         /// used when printing multiple copies.
-        self.dmCollate = try readWord(if: .collate)
+        self.dmCollate = try readField(if: .collate)
+
+        /// dmFormName (32 bytes): This field is a 32-element array of 8-bit ANSI characters.
+        self.dmFormName = try publicFields.remainingCount >= 32 ? readName(from: &publicFields, codePage: codePage) : ""
 
         /// reserved0 (2 bytes): A value that SHOULD be zero and MUST be ignored on receipt.
-        self.reserved0 = try dataStream.read(endianess: .littleEndian)
+        self.reserved0 = try read() ?? 0
 
         /// reserved1 (4 bytes): A value that SHOULD be zero and MUST be ignored on receipt.
-        self.reserved1 = try dataStream.read(endianess: .littleEndian)
+        self.reserved1 = try read() ?? 0
 
         /// reserved2 (4 bytes): A value that SHOULD be zero and MUST be ignored on receipt.
-        self.reserved2 = try dataStream.read(endianess: .littleEndian)
+        self.reserved2 = try read() ?? 0
 
         /// reserved3 (4 bytes): A value that SHOULD be zero and MUST be ignored on receipt.
-        self.reserved3 = try dataStream.read(endianess: .littleEndian)
+        self.reserved3 = try read() ?? 0
 
         /// dmNup (4 bytes): If the DM_NUP bit is set in the dmFields, the value of this field specifies the responsibility for performing page
         /// layout for N-Up Printing.
-        self.dmNup = try readLong(if: .nup)
+        self.dmNup = try readField(if: .nup)
 
         /// reserved4 (4 bytes): A value that SHOULD be zero and MUST be ignored on receipt.
-        self.reserved4 = try dataStream.read(endianess: .littleEndian)
+        self.reserved4 = try read() ?? 0
 
         /// dmICMMethod (4 bytes): If the DM_ICMMETHOD bit is set in the dmFields field, the value of this field specifies how Image Color
         /// Management (ICM) is handled. For a non-ICM application, this field determines if ICM is enabled or disabled. For ICM applications,
         /// the system examines this field to determine how to handle ICM support. For values see [MS-RPRN]section 2.2.2.1.
-        self.dmICMMethod = try readLong(if: .icmMethod)
+        self.dmICMMethod = try readField(if: .icmMethod)
 
         /// dmICMIntent (4 bytes): If the DM_ICMINTENT bit is set in the dmFields field, the value of this field specifies which color matching
         /// method, or intent, MUST be used by default. This field is primarily for non-ICM applications. ICM applications can establish intents
         /// by using the ICM functions. For values see [MS-RPRN]section 2.2.2.1.
-        self.dmICMIntent = try readLong(if: .icmIntent)
+        self.dmICMIntent = try readField(if: .icmIntent)
 
         /// dmMediaType (4 bytes): If the DM_MEDIATYPE bit is set in the dmFields field, the value of this field specifies the type of media
         /// to print on. For values see [MS-RPRN]section 2.2.2.1.
-        self.dmMediaType = try readLong(if: .mediaType)
+        self.dmMediaType = try readField(if: .mediaType)
 
         /// dmDitherType (4 bytes): If the DM_DITHERTYPE bit is set in the dmFields field, the value of this field specifies how dithering is to
         /// be done. For values see [MS-RPRN]section 2.2.2.1.
-        self.dmDitherType = try readLong(if: .ditherType)
+        self.dmDitherType = try readField(if: .ditherType)
 
         /// reserved5 (4 bytes): A value that SHOULD be zero and MUST be ignored on receipt.
-        self.reserved5 = try dataStream.read(endianess: .littleEndian)
+        self.reserved5 = try read() ?? 0
 
         /// reserved6 (4 bytes): A value that SHOULD be zero and MUST be ignored on receipt.
-        self.reserved6 = try dataStream.read(endianess: .littleEndian)
+        self.reserved6 = try read() ?? 0
 
         /// reserved7 (4 bytes): A value that SHOULD be zero and MUST be ignored on receipt.
-        self.reserved7 = try dataStream.read(endianess: .littleEndian)
+        self.reserved7 = try read() ?? 0
 
         /// reserved8 (4 bytes): A value that SHOULD be zero and MUST be ignored on receipt.
-        self.reserved8 = try dataStream.read(endianess: .littleEndian)
+        self.reserved8 = try read() ?? 0
     }
 
-    public struct Fields: OptionSet {
+    public struct Fields: OptionSet, Hashable, Sendable {
         public let rawValue: UInt32
 
         public init(rawValue: UInt32) {
@@ -197,66 +208,66 @@ public struct DEVMODEA {
         }
 
         /// DM_ICMINTENT CI If this bit is set, the dmICMIntent field MUST be initialized.
-        public static let icmIntent = Fields(rawValue: 1 << 0)
+        public static let icmIntent = Fields(rawValue: 1 << 24)
 
         /// DM_MEDIATYPE MT If this bit is set, the dmMediaType field MUST be initialized.
-        public static let mediaType = Fields(rawValue: 1 << 1)
+        public static let mediaType = Fields(rawValue: 1 << 25)
 
         /// DM_DITHERTYPE DT If this bit is set, the dmDitherType field MUST be initialized.
-        public static let ditherType = Fields(rawValue: 1 << 2)
+        public static let ditherType = Fields(rawValue: 1 << 26)
 
         /// DM_FORMNAME FM If this bit is set, the dmFormName field MUST be initialized.
-        public static let formName = Fields(rawValue: 1 << 8)
+        public static let formName = Fields(rawValue: 1 << 16)
 
         /// DM_ICMMETHOD CM If this bit is set, the dmICMMethod field MUST be initialized.
-        public static let icmMethod = Fields(rawValue: 1 << 15)
+        public static let icmMethod = Fields(rawValue: 1 << 23)
 
         /// DM_COPIES CP If this bit is set, the dmCopies field MUST be initialized.
-        public static let copies = Fields(rawValue: 1 << 16)
+        public static let copies = Fields(rawValue: 1 << 8)
 
         /// DM_DEFAULTSOURCE DS If this bit is set, the dmDefaultSource field MUST be initialized.
-        public static let defaultSource = Fields(rawValue: 1 << 17)
+        public static let defaultSource = Fields(rawValue: 1 << 9)
 
         /// DM_PRINTQUALITY PQ If this bit is set, the dmPrintQuality field MUST be initialized.
-        public static let printQuality = Fields(rawValue: 1 << 18)
+        public static let printQuality = Fields(rawValue: 1 << 10)
 
         /// DM_COLOR CR If this bit is set, the dmColor field MUST be initialized.
-        public static let color = Fields(rawValue: 1 << 19)
+        public static let color = Fields(rawValue: 1 << 11)
 
         /// DM_DUPLEX DX If this bit is set, the dmDuplex field MUST be initialized.
-        public static let duplex = Fields(rawValue: 1 << 20)
+        public static let duplex = Fields(rawValue: 1 << 12)
 
         /// DM_YRESOLUTION Y If this bit is set, the dmYResolution field MUST be initialized.
-        public static let yResolution = Fields(rawValue: 1 << 21)
+        public static let yResolution = Fields(rawValue: 1 << 13)
 
         /// DM_TTOPTION TT If this bit is set, the dmTTOption field MUST be initialized.
-        public static let ttOption = Fields(rawValue: 1 << 22)
+        public static let ttOption = Fields(rawValue: 1 << 14)
 
         /// DM_COLLATE CL If this bit is set, the dmCollate field MUST be initialized.
-        public static let collate = Fields(rawValue: 1 << 23)
+        public static let collate = Fields(rawValue: 1 << 15)
 
         /// DM_ORIENTATION OR If this bit is set, the dmOrientation field MUST be initialized.
-        public static let orientation = Fields(rawValue: 1 << 24)
+        public static let orientation = Fields(rawValue: 1 << 0)
 
         /// DM_PAPERSIZE PS If this bit is set, the dmPaperSize field MUST be initialized. This bit MUST NOT be set if either
         /// DM_PAPERLENGTH or DM_PAPERWIDTH are set.
-        public static let paperSize = Fields(rawValue: 1 << 25)
+        public static let paperSize = Fields(rawValue: 1 << 1)
 
         /// DM_PAPERLENGTH PL If this bit is set, the dmPaperLength field MUST be initialized. This bit MUST NOT be set if
         /// DM_PAPERSIZE is set.
-        public static let paperLength = Fields(rawValue: 1 << 26)
+        public static let paperLength = Fields(rawValue: 1 << 2)
 
         /// DM_PAPERWIDTH PW If this bit is set, the dmPaperWidth field MUST be initialized. This bit MUST NOT be set if
         /// DM_PAPERSIZE is set.
-        public static let paperWidth = Fields(rawValue: 1 << 27)
+        public static let paperWidth = Fields(rawValue: 1 << 3)
 
         /// DM_SCALE SC If this bit is set, the dmScale field MUST be initialized.
-        public static let scale = Fields(rawValue: 1 << 28)
+        public static let scale = Fields(rawValue: 1 << 4)
 
         /// DM_NUP UP If this bit is set, the dmNup field MUST be initialized.
-        public static let nup = Fields(rawValue: 1 << 30)
+        public static let nup = Fields(rawValue: 1 << 6)
 
-        static let all: Fields = [
+        public static let all: Fields = [
             .icmIntent,
             .mediaType,
             .ditherType,
@@ -281,7 +292,7 @@ public struct DEVMODEA {
 
     /// dmOrientation (2 bytes): For printers, the orientation for output. If the DM_ORIENTATION bit is set in dmFields, the value of this field
     /// SHOULD be one of the following.
-    public enum Orientation: UInt16 {
+    public enum Orientation: UInt16, Sendable {
         /// DMORIENT_POTRAIT 0x0001 "Portrait" orientation.
         case portrait = 0x0001
 
@@ -291,7 +302,7 @@ public struct DEVMODEA {
 
     /// dmPaperSize (2 bytes): For printers, the size of the output media. If the DM_PAPERSIZE bit is set in dmFields, the value of this field
     /// SHOULD<95> be one of the following, or it MAY be a devicespecific value that is greater than or equal to 0x0100.
-    public enum PaperSize: UInt16 {
+    public enum PaperSize: UInt16, Sendable {
         /// DMPAPER_LETTER 0x0001 Letter, 8 1/2 x 11 inches
         case letter = 0x0001
 
@@ -568,7 +579,7 @@ public struct DEVMODEA {
 
     /// dmDefaultSource (2 bytes): If the DM_DEFAULTSOURCE bit is set in the dmFields field, this field specifies the paper source.
     /// The value of this field SHOULD be one of the following, or it MAY be a device-specific value that is greater than or equal to 0x0100
-    public enum PaperSource: UInt16 {
+    public enum PaperSource: UInt16, Sendable {
         /// DMBIN_UPPER 0x0001 Select the upper paper bin. This value is also used for the paper source for printers that only have one paper bin.
         case upper = 0x0001
 
@@ -612,7 +623,7 @@ public struct DEVMODEA {
     /// dmPrintQuality (2 bytes): If the DM_PRINTQUALITY bit is set in the dmFields field, this field specifies the printer resolution. The value of
     /// this field MUST be either a positive value that specifies a device-dependent resolution in dots per inch (DPI) or one of the following four
     /// predefined device-independent values that are mapped to a device-specific resolution in an implementation-specific manner.
-    public enum PrintQuality: UInt16 {
+    public enum PrintQuality: UInt16, Sendable {
         /// DMRES_HIGH 0xFFFC High-resolution printouts
         case high = 0xFFFC
 
@@ -628,7 +639,7 @@ public struct DEVMODEA {
 
     /// dmColor (2 bytes): If the DM_COLOR bit is set in the dmFields field, this field specifies the color mode to use with color printers. The
     /// value of this field MUST be one of the following.
-    public enum Color: UInt16 {
+    public enum Color: UInt16, Sendable {
         /// DMRES_MONOCHROME 0x0001 Use monochrome printing mode.
         case monochrome = 0x0001
 
@@ -638,7 +649,7 @@ public struct DEVMODEA {
 
     /// dmDuplex (2 bytes): If the DM_DUPLEX bit is set in the dmFields field, this field specifies duplex or double-sided printing for printers that
     /// are capable of duplex printing. The value of this field MUST be one of the following.
-    public enum Duplex: UInt16 {
+    public enum Duplex: UInt16, Sendable {
         /// DMDUP_SIMPLEX 0x0001 Normal (non-duplex) printing.
         case simplex = 0x0001
 
@@ -651,7 +662,7 @@ public struct DEVMODEA {
 
     /// dmTTOption (2 bytes): If the DM_TTOPTION bit is set in the dmFields field, this field specifies how TrueType fonts MUST be printed.
     /// The value of this field MUST be one of the following.
-    public enum TTOption: UInt16 {
+    public enum TTOption: UInt16, Sendable {
         /// DMTT_BITMAP 0x0001 Prints TrueType fonts as graphics. This is the default action for dot-matrix printers.
         case bitmap = 0x0001
 
@@ -668,7 +679,7 @@ public struct DEVMODEA {
 
     /// dmCollate (2 bytes): If the DM_COLLATE bit is set in the dmFields field, this field specifies whether collation is used when printing multiple
     /// copies. The value of this field is one of the following:
-    public enum Collate: UInt16 {
+    public enum Collate: UInt16, Sendable {
         /// DMCOLLATE_FALSE 0x0000 Do not collate when printing multiple copies.
         case `false` = 0x0000
 
@@ -678,7 +689,7 @@ public struct DEVMODEA {
 
     /// dmNup (4 bytes): If the DM_NUP bit is set in the dmFields, this field specifies the responsibility for performing page layout for N-Up
     /// Printing. It is one of the following values:
-    public enum Nup: UInt16 {
+    public enum Nup: UInt32, Sendable {
         /// DMNUP_SYSTEM 0x00000001 The print server does the page layout.
         case system = 0x00000001
 
@@ -690,7 +701,7 @@ public struct DEVMODEA {
     /// is handled. For a non-ICM application, this field determines if ICM is enabled or disabled. For ICM applications, the system examines
     /// this field to determine how to handle ICM support. The value of this field is one of the following predefined values or a printer driver-defined
     /// value greater than or equal to 0x00000100.
-    public enum ICMMethod: UInt32 {
+    public enum ICMMethod: UInt32, Sendable {
         /// DMICMMETHOD_NONE 0x00000001 Specifies that ICM is disabled.
         case none = 0x00000001
 
@@ -708,7 +719,7 @@ public struct DEVMODEA {
     /// dmICMIntent (4 bytes): If the DM_ICMINTENT bit is set in the dmFields field, this field specifies which color matching method, or intent,
     /// is used by default. This field is primarily for non-ICM applications. ICM applications can establish intents by using the ICM functions.
     /// The value of this field is one of the following predefined values, or a printer driver defined value greater than or equal to 0x00000100.
-    public enum ICMIntent: UInt32 {
+    public enum ICMIntent: UInt32, Sendable {
         /// DMICM_SATURATE 0x00000001 Color matching SHOULD be optimized for color saturation.
         case saturate = 0x00000001
 
@@ -725,7 +736,7 @@ public struct DEVMODEA {
 
     /// dmMediaType (4 bytes): If the DM_MEDIATYPE bit is set in the dmFields field, this field specifies the type of media to print on. The value
     /// of this field is one of the following predefined values or else a printer driver-defined value greater than or equal to 0x00000100.
-    public enum MediaType: UInt32 {
+    public enum MediaType: UInt32, Sendable {
         /// DMMEDIA_STANDARD 0x00000001 Plain paper
         case standard = 0x00000001
 
@@ -738,7 +749,7 @@ public struct DEVMODEA {
 
     /// dmDitherType (4 bytes): If the DM_DITHERTYPE bit is set in the dmFields field, this field specifies how dithering is to be done. The value
     /// of this field is one of the following predefined values or else a printer driver-defined value greater than or equal to 0x00000100.
-    public enum DitherType: UInt32 {
+    public enum DitherType: UInt32, Sendable {
         /// DMDITHER_NONE 0x00000001 No dithering.
         case none = 0x00000001
 
@@ -769,5 +780,12 @@ public struct DEVMODEA {
 
         /// DMDITHER_GRAYSCALE 0x0000000A Device does gray scaling.
         case grayscale = 0x0000000A
+    }
+}
+
+/// Reads a 32-byte array of ANSI characters that ends at the first zero byte, if there is one.
+private func readName(from dataStream: inout DataStream, codePage: UInt32) throws -> String {
+    return try dataStream.readUnsafeBytes(count: 32) { bytes in
+        try decodeAnsiString(bytes: bytes.prefix { $0 != 0 }, codePage: codePage)
     }
 }

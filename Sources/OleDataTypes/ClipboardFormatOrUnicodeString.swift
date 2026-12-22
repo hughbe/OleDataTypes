@@ -10,7 +10,7 @@ import DataStream
 /// [MS-OLEDS] 2.3.2 ClipboardFormatOrUnicodeString
 /// The ClipboardFormatOrUnicodeString structure specifies either a standard clipboard format identifier (section 2.1.1) or a registered clipboard format
 /// as a Unicode string.
-public struct ClipboardFormatOrUnicodeString {
+public struct ClipboardFormatOrUnicodeString: Hashable, Sendable {
     public let markerOrLength: UInt32
     public let formatOrUnicodeString: FormatOrUnicodeString
     
@@ -49,7 +49,7 @@ public struct ClipboardFormatOrUnicodeString {
         }
     }
     
-    public enum FormatOrUnicodeString {
+    public enum FormatOrUnicodeString: Hashable, Sendable {
         case none
         case standard(format: ClipboardFormat)
         case registered(format: String)

@@ -1,52 +1,50 @@
 {
-  "object": {
-    "pins": [
-      {
-        "package": "CodePages",
-        "repositoryURL": "https://github.com/hughbe/CodePages",
-        "state": {
-          "branch": null,
-          "revision": "6bc86994123ad0b91affd327463ab83c9674a9d8",
-          "version": "1.0.2"
-        }
-      },
-      {
-        "package": "DataStream",
-        "repositoryURL": "https://github.com/hughbe/DataStream",
-        "state": {
-          "branch": null,
-          "revision": "df1f321d1ebdae0af466111787f4d5d664120322",
-          "version": "2.1.5"
-        }
-      },
-      {
-        "package": "BitField",
-        "repositoryURL": "https://github.com/hughbe/SwiftBitField",
-        "state": {
-          "branch": null,
-          "revision": "720902c12584401b9b66504f03529ea9dcd9d019",
-          "version": "1.0.2"
-        }
-      },
-      {
-        "package": "WindowsDataTypes",
-        "repositoryURL": "https://github.com/hughbe/WindowsDataTypes",
-        "state": {
-          "branch": null,
-          "revision": "aa227c0ccf1c64bd3e0347f9bc3844abdbf0f1a0",
-          "version": "1.2.3"
-        }
-      },
-      {
-        "package": "WmfReader",
-        "repositoryURL": "https://github.com/hughbe/WmfReader",
-        "state": {
-          "branch": null,
-          "revision": "99ad7f04ecfa9362293a1ced56799d4c9c6ce957",
-          "version": "1.0.8"
-        }
+  "pins" : [
+    {
+      "identity" : "codepages",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/hughbe/CodePages",
+      "state" : {
+        "revision" : "6bc86994123ad0b91affd327463ab83c9674a9d8",
+        "version" : "1.0.2"
       }
-    ]
-  },
-  "version": 1
+    },
+    {
+      "identity" : "datastream",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/hughbe/DataStream",
+      "state" : {
+        "revision" : "a5f2222d1183f7e097c542b759935ed1aa737fc2",
+        "version" : "2.1.6"
+      }
+    },
+    {
+      "identity" : "swiftbitfield",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/hughbe/SwiftBitField",
+      "state" : {
+        "revision" : "720902c12584401b9b66504f03529ea9dcd9d019",
+        "version" : "1.0.2"
+      }
+    },
+    {
+      "identity" : "windowsdatatypes",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/hughbe/WindowsDataTypes",
+      "state" : {
+        "revision" : "aa227c0ccf1c64bd3e0347f9bc3844abdbf0f1a0",
+        "version" : "1.2.3"
+      }
+    },
+    {
+      "identity" : "wmfreader",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/hughbe/WmfReader",
+      "state" : {
+        "revision" : "638a3ab74e6ec5f6067f574304da9f378ed90e64",
+        "version" : "1.0.9"
+      }
+    }
+  ],
+  "version" : 2
 }

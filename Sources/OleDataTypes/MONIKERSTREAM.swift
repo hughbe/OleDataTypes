@@ -10,7 +10,7 @@ import WindowsDataTypes
 
 /// [MS-OLEDS] 2.3.3.1 MONIKERSTREAM
 /// The MONIKERSTREAM structure specifies the reference to the linked object.
-public struct MONIKERSTREAM {
+public struct MONIKERSTREAM: Hashable, Sendable {
     public let clsid: GUID
     public let streamData: [UInt8]
     

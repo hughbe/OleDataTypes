@@ -12,7 +12,7 @@ import DataStream
 /// object is named "\1Ole10Native". The stream object is contained within the OLE Compound File Storage object ([MS-CFB] section 1.3) that
 /// corresponds to the linked object or embedded object (see section 1.3.3). This stream is present when native data from a container document in the
 /// OLE1.0 format is converted to the OLE2.0 format. The OLENativeStream structure specifies the native data for OLE1.0 embedded objects.
-public struct OLENativeStream {
+public struct OLENativeStream: Hashable, Sendable {
     public let nativeDataSize: UInt32
     public let nativeData: [UInt8]
     
