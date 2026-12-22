@@ -9,7 +9,7 @@ import DataStream
 
 /// The presentation data of an OLE 1.0 linked or embedded object: a StandardPresentationObject ([MS-OLEDS] 2.2.2) or a
 /// GenericPresentationObject ([MS-OLEDS] 2.2.3).
-public enum PresentationObject: Sendable {
+public enum PresentationObject: Hashable, Sendable {
     case metafile(_: MetaFilePresentationObject)
     case bitmap(_: BitmapPresentationObject)
     case dib(_: DIBPresentationObject)

@@ -9,7 +9,7 @@ import DataStream
 
 /// [MS-OLEDS] 2.2.5 EmbeddedObject
 /// The EmbeddedObject structure specifies how an embedded object is laid out in a container document.
-public struct EmbeddedObject: Sendable {
+public struct EmbeddedObject: Hashable, Sendable {
     public let header: ObjectHeader
     public let nativeDataSize: UInt32
     public let nativeData: [UInt8]

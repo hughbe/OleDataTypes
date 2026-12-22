@@ -9,7 +9,7 @@ import DataStream
 
 /// [MS-OLEDS] 2.2.6 LinkedObject
 /// The LinkedObject structure specifies how a linked object is laid out in a container document.
-public struct LinkedObject: Sendable {
+public struct LinkedObject: Hashable, Sendable {
     public let header: ObjectHeader
     public let networkName: LengthPrefixedAnsiString
     public let linkUpdateOption: UInt32

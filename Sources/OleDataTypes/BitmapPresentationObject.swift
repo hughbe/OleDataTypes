@@ -6,13 +6,12 @@
 //
 
 import DataStream
-// WmfReader's types are structs of values but don't declare that they are Sendable.
-@preconcurrency import WmfReader
+import WmfReader
 
 /// [MS-OLEDS] 2.2.2.2 BitmapPresentationObject
 /// The BitmapPresentationObject structure specifies a presentation data type that is used to display linked objects or embedded objects in
 /// container applications. The presentation data is in the form of a Bitmap16 Object structure (as specified in [MS-WMF] section 2.2.2.1).
-public struct BitmapPresentationObject: Sendable {
+public struct BitmapPresentationObject: Hashable, Sendable {
     public let header: StandardPresentationObject
     public let presentationDataSize: UInt32
     public let bitmap: Bitmap16?

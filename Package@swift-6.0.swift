@@ -12,7 +12,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/hughbe/CodePages", from: "1.0.2"),
         .package(url: "https://github.com/hughbe/DataStream", from: "2.1.5"),
-        .package(url: "https://github.com/hughbe/WmfReader", from: "1.0.8"),
+        .package(url: "https://github.com/hughbe/WmfReader", from: "1.0.9"),
         .package(url: "https://github.com/hughbe/WindowsDataTypes", from: "1.2.3"),
     ],
     targets: [
