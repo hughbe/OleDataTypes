@@ -40,12 +40,12 @@ final class SpecificationTests: XCTestCase {
     func testOLEStreamKeepsUnlistedFlags() throws {
         // Flags in files written by Office, on embedded objects.
         for flags: UInt32 in [0x4, 0x8] {
-            var stream = DataStream(le(UInt32(0x02000001)) + le(flags) + [UInt8](repeating: 0, count: 12))
+            var stream = DataStream(join(le(UInt32(0x02000001)), le(flags), [UInt8](repeating: 0, count: 12)))
             XCTAssertEqual(flags, try OLEStream(dataStream: &stream, count: 20).flags.rawValue)
         }
 
         // 0x9 on a linked object.
-        var bytes = le(UInt32(0x02000001)) + le(UInt32(0x9)) + [UInt8](repeating: 0, count: 16)
+        var bytes = join(le(UInt32(0x02000001)), le(UInt32(0x9)), [UInt8](repeating: 0, count: 16))
         bytes += le(UInt32(20)) + [UInt8](repeating: 0, count: 16)
         bytes += le(Int32(-1)) + [UInt8](repeating: 0, count: 48)
         var linked = DataStream(bytes)
@@ -56,19 +56,19 @@ final class SpecificationTests: XCTestCase {
 
     func testObjectsWithoutPresentation() throws {
         let noPresentation = le(UInt32(0x501)) + le(UInt32(0))
-        var embedded = DataStream(le(UInt32(0x501)) + le(UInt32(2)) + le(UInt32(0)) + le(UInt32(0)) + le(UInt32(0)) + le(UInt32(1)) + [7] + noPresentation)
+        var embedded = DataStream(join(le(UInt32(0x501)), le(UInt32(2)), le(UInt32(0)), le(UInt32(0)), le(UInt32(0)), le(UInt32(1)), [7], noPresentation))
         let object = try EmbeddedObject(dataStream: &embedded)
         XCTAssertEqual([7], object.nativeData)
         XCTAssertNil(object.presentation)
         XCTAssertEqual(0, embedded.remainingCount)
 
-        var linked = DataStream(le(UInt32(0x501)) + le(UInt32(1)) + [UInt8](repeating: 0, count: 24) + noPresentation)
+        var linked = DataStream(join(le(UInt32(0x501)), le(UInt32(1)), [UInt8](repeating: 0, count: 24), noPresentation))
         XCTAssertNil(try LinkedObject(dataStream: &linked).presentation)
         XCTAssertEqual(0, linked.remainingCount)
     }
 
     func testPresentationSizesAreSigned() throws {
-        let bytes = presentationHeader(className: "DIB") + le(Int32(100)) + le(Int32(-200)) + le(UInt32(0))
+        let bytes = join(presentationHeader(className: "DIB"), le(Int32(100)), le(Int32(-200)), le(UInt32(0)))
         var stream = DataStream(bytes)
         let object = try DIBPresentationObject(dataStream: &stream)
         XCTAssertEqual(100, object.header.width)
@@ -76,7 +76,7 @@ final class SpecificationTests: XCTestCase {
     }
 
     func testPresentationStreamIgnoresEntriesWithoutSignature() throws {
-        var bytes = le(UInt32.max) + le(UInt32(8)) + le(UInt32(4)) + [UInt8](repeating: 0, count: 28)
+        var bytes = join(le(UInt32.max), le(UInt32(8)), le(UInt32(4)), [UInt8](repeating: 0, count: 28))
         bytes += le(UInt32(0)) + le(UInt32(5))
         var stream = DataStream(bytes)
         let presentation = try OLEPresentationStream(dataStream: &stream)
@@ -86,7 +86,7 @@ final class SpecificationTests: XCTestCase {
 
     func testUnicodeStringsUseByteAndCharacterLengthsCorrectly() throws {
         let unicodeText: [UInt8] = [0x41, 0x00, 0x3D, 0xD8, 0x00, 0xDE]
-        var lengthPrefixed = DataStream(le(UInt32(8)) + unicodeText + [0x00, 0x00])
+        var lengthPrefixed = DataStream(join(le(UInt32(8)), unicodeText, [0x00, 0x00]))
         XCTAssertEqual("A😀", try LengthPrefixedUnicodeString(dataStream: &lengthPrefixed).string)
         XCTAssertEqual(0, lengthPrefixed.remainingCount)
 
@@ -153,7 +153,7 @@ final class SpecificationTests: XCTestCase {
     }
 
     func testTargetDeviceAllowsImmediateFieldsAndTrailingGaps() throws {
-        let bytes = le(UInt16(8)) + le(UInt16(0)) + le(UInt16(0)) + le(UInt16(0)) + [0x41, 0x00, 0xFF, 0xFF]
+        let bytes = join(le(UInt16(8)), le(UInt16(0)), le(UInt16(0)), le(UInt16(0)), [0x41, 0x00, 0xFF, 0xFF])
         var stream = DataStream(bytes)
         let device = try DVTARGETDEVICE(dataStream: &stream, count: bytes.count)
         XCTAssertEqual("A", device.driverName)
@@ -163,7 +163,7 @@ final class SpecificationTests: XCTestCase {
 
     func testDIBPresentationAcceptsDIBClassName() throws {
         var bytes = presentationHeader(className: "DIB")
-        bytes += le(UInt32(0)) + le(UInt32(0)) + le(UInt32(0))
+        bytes += join(le(UInt32(0)), le(UInt32(0)), le(UInt32(0)))
         var stream = DataStream(bytes)
         let object = try DIBPresentationObject(dataStream: &stream)
         XCTAssertNil(object.dib)
@@ -172,9 +172,8 @@ final class SpecificationTests: XCTestCase {
 
     func testDIBWithImpossibleHeaderThrows() throws {
         func dib(width: Int32 = 1, height: Int32 = 1, bitCount: UInt16 = 8, compression: UInt32 = 0, colorUsed: UInt32 = 0) -> [UInt8] {
-            let header = le(UInt32(40)) + le(width) + le(height) + le(UInt16(1)) + le(bitCount) + le(compression)
-            return presentationHeader(className: "DIB") + le(UInt32(0)) + le(UInt32(0)) + le(UInt32(40)) + header
-                + [UInt8](repeating: 0, count: 12) + le(colorUsed) + le(UInt32(0))
+            let header = join(le(UInt32(40)), le(width), le(height), le(UInt16(1)), le(bitCount), le(compression))
+            return join(presentationHeader(className: "DIB"), le(UInt32(0)), le(UInt32(0)), le(UInt32(40)), header, [UInt8](repeating: 0, count: 12), le(colorUsed), le(UInt32(0)))
         }
         for bytes in [dib(compression: 0x10000), dib(colorUsed: .max), dib(width: .max, height: .min, bitCount: 32)] {
             var stream = DataStream(bytes)
@@ -205,7 +204,7 @@ final class SpecificationTests: XCTestCase {
 
     func testRegisteredClipboardPresentationSupportsUnicodeAndAbsentNames() throws {
         var bytes = presentationHeader(className: "Other") + le(UInt32(0))
-        bytes += le(UInt32(8)) + le(UInt32(4)) + [0x58, 0x00, 0x00, 0x00] + le(UInt32(0))
+        bytes += join(le(UInt32(8)), le(UInt32(4)), [0x58, 0x00, 0x00, 0x00], le(UInt32(0)))
         var stream = DataStream(bytes)
         let object = try RegisteredClipboardFormatPresentationObject(dataStream: &stream)
         XCTAssertEqual("X", object.stringFormatData?.string)
@@ -224,14 +223,14 @@ final class SpecificationTests: XCTestCase {
     }
 
     func testClipboardHeaderRequiresClassName() throws {
-        let bytes = le(UInt32(0)) + le(UInt32(0)) + le(UInt32(1))
+        let bytes = join(le(UInt32(0)), le(UInt32(0)), le(UInt32(1)))
         var stream = DataStream(bytes)
         assertCorrupted(try ClipboardFormatHeader(dataStream: &stream))
     }
 
     func testLinkedObjectReadsReservedFieldBeforeLinkUpdateOption() throws {
         var bytes = le(UInt32(0)) + le(UInt32(1))
-        bytes += le(UInt32(0)) + le(UInt32(0)) + le(UInt32(0))
+        bytes += join(le(UInt32(0)), le(UInt32(0)), le(UInt32(0)))
         bytes += le(UInt32(0))
         bytes += le(UInt32(0))
         bytes += le(UInt32(0x12345678))
@@ -244,28 +243,28 @@ final class SpecificationTests: XCTestCase {
     }
 
     func testOLEStreamValidatesMonikerSizesAndLinkedFields() throws {
-        var smallReserved = DataStream(le(UInt32(0x02000001)) + le(UInt32(1)) + le(UInt32(0)) + le(UInt32(0)) + le(UInt32(1)))
+        var smallReserved = DataStream(join(le(UInt32(0x02000001)), le(UInt32(1)), le(UInt32(0)), le(UInt32(0)), le(UInt32(1))))
         assertCorrupted(try OLEStream(dataStream: &smallReserved, count: 20))
 
-        var truncatedLinked = DataStream(le(UInt32(0x02000001)) + le(UInt32(1)) + le(UInt32(0)) + le(UInt32(0)) + le(UInt32(0)))
+        var truncatedLinked = DataStream(join(le(UInt32(0x02000001)), le(UInt32(1)), le(UInt32(0)), le(UInt32(0)), le(UInt32(0))))
         assertCorrupted(try OLEStream(dataStream: &truncatedLinked, count: 20))
 
-        var bytes = le(UInt32(0x02000001)) + le(UInt32(1)) + le(UInt32(0)) + le(UInt32(0)) + le(UInt32(0))
+        var bytes = join(le(UInt32(0x02000001)), le(UInt32(1)), le(UInt32(0)), le(UInt32(0)), le(UInt32(0)))
         bytes += le(UInt32(0)) + le(UInt32(0))
         bytes += le(Int32(-1)) + [UInt8](repeating: 0, count: 16)
-        bytes += le(UInt32(0)) + le(UInt32(0)) + [UInt8](repeating: 0, count: 24)
+        bytes += join(le(UInt32(0)), le(UInt32(0)), [UInt8](repeating: 0, count: 24))
         var zeroAbsolute = DataStream(bytes)
         assertCorrupted(try OLEStream(dataStream: &zeroAbsolute, count: bytes.count))
     }
 
     func testCompObjStreamRejectsOversizedClipboardNames() throws {
         let header = [UInt8](repeating: 0, count: 28)
-        var ansi = DataStream(header + le(UInt32(0)) + le(UInt32(0x191)))
+        var ansi = DataStream(join(header, le(UInt32(0)), le(UInt32(0x191))))
         assertCorrupted(try CompObjStream(dataStream: &ansi, count: 36))
 
-        var bytes = header + le(UInt32(0)) + le(UInt32(0))
+        var bytes = join(header, le(UInt32(0)), le(UInt32(0)))
         bytes += le(UInt32(1)) + [0x00]
-        bytes += le(UInt32(0x71B239F4)) + le(UInt32(0)) + le(UInt32(0x191))
+        bytes += join(le(UInt32(0x71B239F4)), le(UInt32(0)), le(UInt32(0x191)))
         var unicode = DataStream(bytes)
         assertCorrupted(try CompObjStream(dataStream: &unicode, count: bytes.count))
     }
@@ -278,7 +277,7 @@ final class SpecificationTests: XCTestCase {
     }
 
     func testPresentationStreamRejectsOversizedClipboardName() throws {
-        var bytes = le(UInt32(0x202)) + [UInt8](repeating: 0x41, count: 513) + [0x00]
+        var bytes = join(le(UInt32(0x202)), [UInt8](repeating: 0x41, count: 513), [0x00])
         bytes += le(UInt32(4))
         bytes += [UInt8](repeating: 0, count: 28)
         bytes += le(UInt32(0)) + le(UInt32(0))
@@ -288,15 +287,15 @@ final class SpecificationTests: XCTestCase {
 
     private func presentationHeader(className: String) -> [UInt8] {
         let name = Array(className.utf8) + [0]
-        return le(UInt32(0)) + le(UInt32(5)) + le(UInt32(name.count)) + name
+        return join(le(UInt32(0)), le(UInt32(5)), le(UInt32(name.count)), name)
     }
 
     private func standardClipboardPresentation() -> [UInt8] {
-        return presentationHeader(className: "Other") + le(UInt32(1)) + le(UInt32(0))
+        return join(presentationHeader(className: "Other"), le(UInt32(1)), le(UInt32(0)))
     }
 
     private func registeredClipboardPresentation() -> [UInt8] {
-        var bytes = presentationHeader(className: "Other") + le(UInt32(0)) + le(UInt32(5))
+        var bytes = join(presentationHeader(className: "Other"), le(UInt32(0)), le(UInt32(5)))
         bytes += le(UInt32(1)) + [0]
         bytes += le(UInt32(0))
         return bytes
