@@ -10,7 +10,7 @@ import DataStream
 /// [MS-OLEDS] 2.2.2.1 MetaFilePresentationObject
 /// The MetaFilePresentationObject structure specifies a presentation data type that is used to display linked objects or embedded objects in
 /// container applications. The presentation data is in the form of a Windows metafile (as specified in [MS-WMF] section 1.3.1).
-public struct MetaFilePresentationObject {
+public struct MetaFilePresentationObject: Hashable, Sendable {
     public let header: StandardPresentationObject
     public let presentationDataSize: UInt32
     public let reserved1: UInt16
@@ -22,7 +22,12 @@ public struct MetaFilePresentationObject {
     public init(dataStream: inout DataStream, codePage: UInt32 = 1252) throws {
         /// Header (variable): This MUST be a StandardPresentationObject (section 2.2.2). The ClassName field of the contained
         /// PresentationObjectHeader (section 2.2.1) MUST be set to the case-sensitive value "METAFILEPICT".
-        self.header = try StandardPresentationObject(dataStream: &dataStream, codePage: codePage)
+        try self.init(header: try StandardPresentationObject(dataStream: &dataStream, codePage: codePage), dataStream: &dataStream)
+    }
+
+    /// Reads what follows a header that has already been read.
+    init(header: StandardPresentationObject, dataStream: inout DataStream) throws {
+        self.header = header
         guard let className = self.header.header.className, className.string == "METAFILEPICT" else {
             throw OleError.corrupted
         }

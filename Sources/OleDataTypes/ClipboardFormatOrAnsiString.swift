@@ -10,7 +10,7 @@ import DataStream
 /// [MS-OLEDS] 2.3.1 ClipboardFormatOrAnsiString
 /// The ClipboardFormatOrAnsiString structure specifies either a standard clipboard format (section 1.3.5.1) or a registered clipboard format as an
 /// ANSI string.
-public struct ClipboardFormatOrAnsiString {
+public struct ClipboardFormatOrAnsiString: Hashable, Sendable {
     public let markerOrLength: UInt32
     public let formatOrAnsiString: FormatOrAnsiString
     
@@ -33,15 +33,14 @@ public struct ClipboardFormatOrAnsiString {
         case 0xFFFFFFFE, 0xFFFFFFFF:
             self.formatOrAnsiString = .standard(try dataStream.read(endianess: .littleEndian))
         default:
-            let value = try readNullTerminatedAnsiString(dataStream: &dataStream, codePage: codePage)
-            guard value.unicodeScalars.count == Int(self.markerOrLength - 1) else {
+            guard let byteCount = Int(exactly: self.markerOrLength) else {
                 throw OleError.corrupted
             }
-            self.formatOrAnsiString = .registered(value)
+            self.formatOrAnsiString = .registered(try readAnsiString(dataStream: &dataStream, length: byteCount, codePage: codePage))
         }
     }
     
-    public enum FormatOrAnsiString {
+    public enum FormatOrAnsiString: Hashable, Sendable {
         case none
         case standard(_: ClipboardFormat)
         case registered(_: String)

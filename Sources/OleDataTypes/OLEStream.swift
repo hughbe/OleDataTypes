@@ -13,7 +13,7 @@ import WindowsDataTypes
 /// object is "\1Ole". The stream object is contained within the OLE Compound File Storage object ([MS-CFB] section 1.3) corresponding to the linked
 /// object or embedded object (see section 1.3.3). The OLEStream structure specifies whether the storage object is for a linked object or an embedded
 /// object. When this structure specifies a storage object for a linked object, it also specifies the reference to the linked object.
-public struct OLEStream {
+public struct OLEStream: Hashable, Sendable {
     public let version: UInt32
     public let flags: Flags
     public let linkUpdateOption: UInt32
@@ -49,10 +49,9 @@ public struct OLEStream {
         /// CLSID_StdOleLink ({00000300-0000-0000-C000-000000000046}). If this field is set to 0x00000000, then the OLEStream structure MUST be
         /// for an embedded object and the CLSID field of the Compound File Directory Entry ([MS-CFB] section 2.6.1) of the OLE Compound File
         /// Storage object ([MS-CFB] section 1.3) MUST be set to the object class GUID of the creating application.
+        /// Files written by Office also set bits that the specification doesn't list (0x00000004 and 0x00000008), so other bits are kept
+        /// rather than rejected.
         self.flags = Flags(rawValue: try dataStream.read(endianess: .littleEndian))
-        guard self.flags.rawValue & ~0x00001001 == 0 else {
-            throw OleError.corrupted
-        }
         
         /// LinkUpdateOption (4 bytes): This field contains an implementation-specific hint supplied by the application or by a higher-level protocol
         /// that creates the data structure. The hint MAY be ignored on processing of this data structure.<11>
@@ -173,7 +172,7 @@ public struct OLEStream {
     /// CLSID_StdOleLink ({00000300-0000-0000-C000-000000000046}). If this field is set to 0x00000000, then the OLEStream structure MUST be
     /// for an embedded object and the CLSID field of the Compound File Directory Entry ([MS-CFB] section 2.6.1) of the OLE Compound File
     /// Storage object ([MS-CFB] section 1.3) MUST be set to the object class GUID of the creating application.
-    public struct Flags: OptionSet {
+    public struct Flags: OptionSet, Hashable, Sendable {
         public let rawValue: UInt32
         
         public init(rawValue: UInt32) {

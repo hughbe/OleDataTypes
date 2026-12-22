@@ -9,11 +9,12 @@ import DataStream
 
 /// [MS-OLEDS] 2.2.6 LinkedObject
 /// The LinkedObject structure specifies how a linked object is laid out in a container document.
-public struct LinkedObject {
+public struct LinkedObject: Sendable {
     public let header: ObjectHeader
     public let networkName: LengthPrefixedAnsiString
     public let linkUpdateOption: UInt32
-    public let presentation: PresentationObject
+    /// The presentation, or nil if the object has none: its PresentationObjectHeader (section 2.2.1) has a FormatID of 0.
+    public let presentation: PresentationObject?
     
     public init(dataStream: inout DataStream, codePage: UInt32 = 1252) throws {
         /// Header (variable): This MUST be an ObjectHeader (section 2.2.4). The FormatID field of the Header MUST be set to 0x00000001.
@@ -39,6 +40,6 @@ public struct LinkedObject {
         /// Presentation (variable): This MUST be a MetaFilePresentationObject (section 2.2.2.1), a BitmapPresentationObject (section 2.2.2.2),
         /// a DIBPresentationObject (section 2.2.2.3), a StandardClipboardFormatPresentationObject (section 2.2.3.2), or a
         /// RegisteredClipboardFormatPresentationObject (section 2.2.3.3).
-        self.presentation = try PresentationObject(dataStream: &dataStream, codePage: codePage)
+        self.presentation = try PresentationObject.readIfPresent(dataStream: &dataStream, codePage: codePage)
     }
 }

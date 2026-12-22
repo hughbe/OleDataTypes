@@ -14,7 +14,7 @@ import DataStream
 /// prefix "\2OlePres" followed by three numeric characters, each of which is in the range of numbers from '0'-'9'. Some examples of stream
 /// names are "\2OlePres000", "\2OlePres123", and "\2OlePres999". The OLEPresentationStream structure specifies the presentation data for
 /// linked and embedded objects.
-public struct OLEPresentationStream {
+public struct OLEPresentationStream: Hashable, Sendable {
     public let ansiClipboardFormat: ClipboardFormatOrAnsiString
     public let targetDeviceSize: UInt32
     public let targetDevice: DVTARGETDEVICE?
@@ -22,8 +22,8 @@ public struct OLEPresentationStream {
     public let lindex: UInt32
     public let advf: UInt32
     public let reserved1: UInt32
-    public let width: UInt32
-    public let height: UInt32
+    public let width: Int32
+    public let height: Int32
     public let size: UInt32
     public let data: [UInt8]
     public let reserved2: [UInt8]?
@@ -147,22 +147,20 @@ public struct OLEPresentationStream {
         /// TocCount (4 bytes): This MUST contain the number of elements in the TocEntry array. If 0, the TocEntry structure
         /// MUST NOT be present.
         let tocCount: UInt32 = try dataStream.read(endianess: .littleEndian)
-        guard tocCount == 0 || tocSignature == 0x494E414E else {
-            throw OleError.corrupted
-        }
-        
         self.tocCount = tocCount
         
         /// TocEntry (variable): This MUST contain an array of TOCENTRY structures (section 2.3.5). The number of structures MUST be
         /// specified in the TocCount field. The first octet of an array element MUST immediately follow the last octet of the previous element
         /// without any alignment gaps.
         var tocEntry: [TOCENTRY] = []
-        guard let entryCount = Int(exactly: self.tocCount), entryCount <= dataStream.remainingCount / 36 else {
-            throw OleError.corrupted
-        }
-        tocEntry.reserveCapacity(entryCount)
-        for _ in 0..<self.tocCount {
-            tocEntry.append(try TOCENTRY(dataStream: &dataStream, codePage: codePage))
+        if tocSignature == 0x494E414E {
+            guard let entryCount = Int(exactly: self.tocCount), entryCount <= dataStream.remainingCount / 40 else {
+                throw OleError.corrupted
+            }
+            tocEntry.reserveCapacity(entryCount)
+            for _ in 0..<entryCount {
+                tocEntry.append(try TOCENTRY(dataStream: &dataStream, codePage: codePage))
+            }
         }
         
         self.tocEntry = tocEntry

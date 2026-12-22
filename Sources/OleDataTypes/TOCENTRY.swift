@@ -11,7 +11,7 @@ import DataStream
 /// The TOCENTRY structure is used to specify the additional values of the attributes of the OLEPresentationStream structure.
 /// An OLEPresentationStream structure, if present, MUST have one or more values for attributes such as the Clipboard Format and
 /// the target device.
-public struct TOCENTRY {
+public struct TOCENTRY: Hashable, Sendable {
     public let ansiClipboardFormat: ClipboardFormatOrAnsiString
     public let targetDeviceSize: UInt32
     public let aspect: UInt32

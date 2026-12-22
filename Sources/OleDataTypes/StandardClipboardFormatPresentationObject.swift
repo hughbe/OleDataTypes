@@ -10,7 +10,7 @@ import DataStream
 /// [MS-OLEDS] 2.2.3.2 StandardClipboardFormatPresentationObject
 /// The StandardClipboardFormatPresentationObject structure specifies a presentation data type that is used to display linked objects or
 /// embedded objects in container applications. The presentation data is identified using a standard clipboard format (section 1.3.5.1).
-public struct StandardClipboardFormatPresentationObject {
+public struct StandardClipboardFormatPresentationObject: Hashable, Sendable {
     public let header: ClipboardFormatHeader
     public let presentationDataSize: UInt32
     public let presentationData: [UInt8]
@@ -18,7 +18,12 @@ public struct StandardClipboardFormatPresentationObject {
     public init(dataStream: inout DataStream, codePage: UInt32 = 1252) throws {
         /// Header (variable): This MUST be a ClipboardFormatHeader (see section 2.2.3.1). The ClipboardFormat field MUST be set to a value
         /// other than 0x00000000.
-        self.header = try ClipboardFormatHeader(dataStream: &dataStream, codePage: codePage)
+        try self.init(header: try ClipboardFormatHeader(dataStream: &dataStream, codePage: codePage), dataStream: &dataStream)
+    }
+
+    /// Reads what follows a header that has already been read.
+    init(header: ClipboardFormatHeader, dataStream: inout DataStream) throws {
+        self.header = header
         guard self.header.clipboardFormat != 0x00000000 else {
             throw OleError.corrupted
         }

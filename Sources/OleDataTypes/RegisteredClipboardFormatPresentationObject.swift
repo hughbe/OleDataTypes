@@ -10,14 +10,14 @@ import DataStream
 /// [MS-OLEDS] 2.2.3.3 RegisteredClipboardFormatPresentationObject
 /// The RegisteredClipboardFormatPresentationObject structure specifies a presentation data type that is used to display linked objects or
 /// embedded objects in container applications. The presentation data is identified using a registered Clipboard Format (section 1.7.1).
-public struct RegisteredClipboardFormatPresentationObject {
+public struct RegisteredClipboardFormatPresentationObject: Hashable, Sendable {
     public let header: ClipboardFormatHeader
     public let stringFormatDataSize: UInt32
     public let stringFormatData: StringFormatData?
     public let presentationDataSize: UInt32
     public let presentationData: [UInt8]
 
-    public enum StringFormatData {
+    public enum StringFormatData: Hashable, Sendable {
         case ansi(LengthPrefixedAnsiString)
         case unicode(LengthPrefixedUnicodeString)
 
@@ -34,7 +34,13 @@ public struct RegisteredClipboardFormatPresentationObject {
     public init(dataStream: inout DataStream, codePage: UInt32 = 1252) throws {
         /// Header (variable): This MUST be a ClipboardFormatHeader (see section 2.2.3.1). The ClipboardFormat field MUST be set
         /// to 0x00000000.
-        self.header = try ClipboardFormatHeader(dataStream: &dataStream, codePage: codePage)
+        try self.init(
+            header: try ClipboardFormatHeader(dataStream: &dataStream, codePage: codePage), dataStream: &dataStream, codePage: codePage)
+    }
+
+    /// Reads what follows a header that has already been read.
+    init(header: ClipboardFormatHeader, dataStream: inout DataStream, codePage: UInt32) throws {
+        self.header = header
         guard self.header.clipboardFormat == 0x00000000 else {
             throw OleError.corrupted
         }

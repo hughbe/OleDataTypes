@@ -9,7 +9,7 @@ import DataStream
 
 /// [MS-OLEDS] 2.1.7 DVTARGETDEVICE
 /// The DVTARGETDEVICE structure specifies information about a device (such as a display or printer device) that renders the presentation data.
-public struct DVTARGETDEVICE {
+public struct DVTARGETDEVICE: Hashable, Sendable {
     public let driverNameOffSet: UInt16
     public let deviceNameOffSet: UInt16
     public let portNameOffSet: UInt16

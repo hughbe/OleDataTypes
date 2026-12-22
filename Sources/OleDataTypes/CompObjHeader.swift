@@ -11,7 +11,7 @@ import WindowsDataTypes
 /// [MS-OLEDS] 2.3.7 CompObjHeader
 /// The CompObjHeader structure specifies the header of the CompObjStream structure (section 2.3.8).
 /// See also https://github.com/PubDom/Windows-Server-2003/blob/master/com/ole32/ole232/base/privstm.cpp
-public struct CompObjHeader {
+public struct CompObjHeader: Hashable, Sendable {
     /// Note: this is actually:
     /// Byte Order (2 bytes): This field MUST be set to 0xFFFE. This field is a byte order mark for all
     /// integer fields, specifying little-endian byte order.

@@ -10,16 +10,21 @@ import DataStream
 /// [MS-OLEDS] 2.2.2 StandardPresentationObject
 /// A StandardPresentationObject structure contains a PresentationObjectHeader structure (section 2.2.1). The ClassName field of the
 /// PresentationObjectHeader MUST be set to the case-sensitive values "METAFILEPICT", "DIB", or "BITMAP".
-public struct StandardPresentationObject {
+public struct StandardPresentationObject: Hashable, Sendable {
     public let header: PresentationObjectHeader
-    public let width: UInt32
-    public let height: UInt32
+    public let width: Int32
+    public let height: Int32
     
     public init(dataStream: inout DataStream, codePage: UInt32 = 1252) throws {
         /// Header (variable): This MUST be a PresentationObjectHeader (section 2.2.1). The FormatID field of the Header MUST NOT be set
         /// to 0x00000000 and the ClassName field of the Header MUST be set to the case-sensitive values "METAFILEPICT", "BITMAP", or
         /// "DIB". The ClassName field identifies the type of the presentation data structure that follows the StandardPresentationObject.
-        self.header = try PresentationObjectHeader(dataStream: &dataStream, codePage: codePage)
+        try self.init(header: try PresentationObjectHeader(dataStream: &dataStream, codePage: codePage), dataStream: &dataStream)
+    }
+
+    /// Reads what follows a header that has already been read.
+    init(header: PresentationObjectHeader, dataStream: inout DataStream) throws {
+        self.header = header
         guard let className = self.header.className,
               className.string == "METAFILEPICT" ||
                 className.string == "BITMAP" ||

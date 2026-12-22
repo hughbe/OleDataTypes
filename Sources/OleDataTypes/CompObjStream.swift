@@ -12,7 +12,7 @@ import DataStream
 /// has the name "\1CompObj". The CompObjStream structure specifies the Clipboard Format and the display name of the linked object or embedded
 /// object.
 /// See also https://github.com/PubDom/Windows-Server-2003/blob/master/com/ole32/ole232/base/privstm.cpp
-public struct CompObjStream {
+public struct CompObjStream: Hashable, Sendable {
     public let header: CompObjHeader
     public let ansiUserType: LengthPrefixedAnsiString
     public let ansiClipboardFormat: ClipboardFormatOrAnsiString

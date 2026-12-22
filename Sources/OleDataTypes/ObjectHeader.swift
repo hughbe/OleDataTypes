@@ -9,7 +9,7 @@ import DataStream
 
 /// [MS-OLEDS] 2.2.4 ObjectHeader
 /// The ObjectHeader structure specifies the headers for the LinkedObject (section 2.2.6) and EmbeddedObject (section 2.2.5) structures.
-public struct ObjectHeader {
+public struct ObjectHeader: Hashable, Sendable {
     public let oleVersion: UInt32
     public let formatID: FormatID
     public let className: LengthPrefixedAnsiString
@@ -54,7 +54,7 @@ public struct ObjectHeader {
     /// FormatID (4 bytes): This MUST be set to 0x00000001 or 0x00000002. Otherwise, the ObjectHeader structure is invalid.<6>
     /// If this field is set to 0x00000001, the ObjectHeader structure MUST be contained by a LinkedObject structure (see section 2.2.6).
     /// If this field is set to 0x00000002, the ObjectHeader structure MUST be contained by an EmbeddedObject structure (see section 2.2.5).
-    public enum FormatID: UInt32 {
+    public enum FormatID: UInt32, Sendable {
         /// 0x00000001 The ObjectHeader structure MUST be followed by a LinkedObject structure.
         case linkedObject = 0x00000001
         
